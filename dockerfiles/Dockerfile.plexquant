@@ -1,6 +1,6 @@
 # Dockerfile plexquant (Python replacement for the PlexedPiper step, wrapper_pp)
 # Build from the repository root:
-#   docker build --platform linux/amd64 -f dockerfiles/Dockerfile.plexquant -t plexquant:v0.1 .
+#   docker build --platform linux/amd64 -f dockerfiles/Dockerfile.plexquant -t plexquant:v0.2 .
 # python:3.12-slim (Python 3.12.16), pinned by digest on 2026-12-04 for reproducible builds
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 

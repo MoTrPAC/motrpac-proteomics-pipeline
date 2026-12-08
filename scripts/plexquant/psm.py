@@ -94,11 +94,21 @@ def add_scores(df: pl.DataFrame) -> pl.DataFrame:
 
 # ---- PTM (plan R4 step 7) ---------------------------------------------------------
 
-def best_ptm_location(psms: pl.DataFrame, ascore: pl.DataFrame) -> pl.DataFrame:
-    """PlexedPiper best_PTM_location_by_ascore(): highest AScore per (dataset, scan,
-    OriginalSequence, BestSequence), inner join on (dataset, scan, peptide)."""
+def best_ptm_location(psms: pl.DataFrame, ascore: pl.DataFrame, ptm_symbols: list[str]) -> pl.DataFrame:
+    """PlexedPiper best_PTM_location_by_ascore(): BestSequence per (dataset, scan,
+    OriginalSequence), inner join on (dataset, scan, peptide).
+
+    maxAScore (later confident_score) is the highest AScore of the rows of the assay's own
+    modification: ModInfo ending with one of ptm_symbols (ph STY*, ac K#, ub K@ and K#).
+    AScore writes one row per modification type, and PlexedPiper takes the highest of all of
+    them, so an oxidized M or a deamidated N with only one possible position (AScore 1000)
+    made an uncertain acetyl site look confident (intended difference 11). maxAScore is null
+    for a PSM without a row of its PTM; the PTM filter removes the PSMs whose peptide does not
+    carry the PTM, and run() stops if a PTM peptide is left without a score."""
+    mod = pl.col("ModInfo").cast(pl.String)
+    own = (mod.str.len_chars() > 1) & mod.str.slice(-1, 1).is_in(list(ptm_symbols))
     best = (ascore.group_by("Dataset", "Scan", "OriginalSequence", "BestSequence")
-            .agg(pl.col("AScore").max().alias("maxAScore")))
+            .agg(pl.col("AScore").filter(own).max().alias("maxAScore")))
     pairs = best.select("OriginalSequence", "BestSequence").unique()
     seq_o, _ = clean_sequence_expr("_o")
     seq_b, _ = clean_sequence_expr("_b")

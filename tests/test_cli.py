@@ -200,6 +200,15 @@ def test_ascore_file_without_ptm_rows_of_a_modified_fraction_stops(tmp_path):
     assert main(args_for(ds, "ph")) == 2
 
 
+
+def test_ptm_peptide_without_an_ascore_row_of_its_ptm_stops(tmp_path):
+    """A PTM peptide whose AScore rows score only other modifications (here none) has no
+    confident_score: the run stops instead of writing an empty score."""
+    ds = make_dataset(tmp_path, ptm=True)
+    f = tmp_path / "ascore" / "run_f02_syn_ascore.txt"
+    f.write_text(f.read_text().replace("\tSTY*\n", "\t-\n"))
+    assert main(args_for(ds, "ph")) == 2
+
 MODSUMMARY = ("Modification_Symbol\tModification_Mass\tTarget_Residues\tModification_Type\t"
               "Mass_Correction_Tag\tOccurrence_Count\r\n-\t57.021465\tC\tS\tIodoAcet\t10\r\n"
               "*\t79.966331\tSTY\tD\tPhosph\t7\r\n")

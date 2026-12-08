@@ -7,7 +7,9 @@ step (`wrapper_pp`). It reads the same inputs (PHRP `*_syn.txt`, MASIC `*_Report
 `*_SICstats.txt`, AScore `*_syn_ascore.txt`, the FASTA, the study design and, for PTMs, the matching global
 proteome ratio table), takes the same command-line options as `scripts/pp.R`, and writes the same columns.
 
-Version 0.1 (2026-12-07) is the first version; its image is `plexquant:v0.1` (`dockerfiles/Dockerfile.plexquant`).
+Version 0.2 (2026-12-08); its image is `plexquant:v0.2` (`dockerfiles/Dockerfile.plexquant`). Changes from 0.1
+(2026-12-07, the first version): `confident_score` uses only the AScore rows of the assay's modification
+(intended difference 11), and the report names the peptide filter score correctly (-log10 PepQValue).
 The design, the step-by-step behaviour it reproduces and the reasons for each change are in
 `plan/refactor-plexedpiper.md` (sections R1-R11).
 
@@ -53,6 +55,15 @@ These differences are on purpose (plan R6, "Intended differences"):
    sites are placed on the new protein's sequence (`ptm_id`, flanking sequence); when two isoforms differ in
    repeated stretches, the peptides could be grouped into sites differently (not seen in the 9 PTM datasets
    tested, where every value stayed the same). `--protein-choice first` gives PlexedPiper's names.
+11. **`confident_score` is the AScore of the assay's own modification.** AScore scores each modification type
+   of a peptide in its own row (`ModInfo`: `STY*` for ph, `K#` for ac, `K@` and `K#` for ub, but also `M*`
+   oxidation, `N$` deamidation, `K@` carbamylation). PlexedPiper takes the highest score of all of these
+   rows, so an oxidized M with only one possible position (AScore 1000: nothing to localize) gave an uncertain
+   acetyl site a score of 1000 and `confident_site` TRUE. plexquant uses only the rows of the assay's
+   modification. `confident_site` is still `confident_score >= 17`. Phospho tables do not change (AScore
+   scores only `STY*` in those searches). In the acetyl and ubiquityl datasets tested, 4% to 16% of the RII
+   rows get a lower score, and 0.2% to 2% go from TRUE to FALSE. No other column changes. A PTM peptide without
+   an AScore row for its modification stops the run.
 
 With the FDR thresholds fixed to the ones PlexedPiper chose and `--protein-choice first`, plexquant gives the
 same tables as PlexedPiper 0.4.1 on every dataset checked, apart from the differences above (plan R11, R15).
@@ -188,7 +199,7 @@ manifest counts these cases.
 
 `scripts/create_config_msgfplus.py` writes configs that run plexquant in `wrapper_pp` for TMT experiments: give
 `--plexquant_bundle gs://.../name` (the bundle of the FASTA, without its endings) and `--plexquant_image
-plexquant:v0.1`, or `--use_plexedpiper` to write a PlexedPiper config exactly as before. A plexquant config
+plexquant:v0.2`, or `--use_plexedpiper` to write a PlexedPiper config exactly as before. A plexquant config
 has four more lines than a PlexedPiper one: `use_plexquant = true`, `db_bundle_manifest`, `db_bundle_table`, and
 `wrapper_docker` set to the plexquant image.
 

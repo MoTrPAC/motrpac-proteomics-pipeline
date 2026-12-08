@@ -564,7 +564,7 @@ def run(args: argparse.Namespace) -> int:
         ptm_datasets = set(psms.select("Dataset", pl.col("peptide").cast(pl.String)).unique()
                            .filter(pl.col("peptide").str.contains_any([symbol, *merge]))
                            .get_column("Dataset").cast(pl.String).unique().to_list())
-        psms = best_ptm_location(psms, ascore)
+        psms = best_ptm_location(psms, ascore, [symbol, *merge])
         del ascore
         check_peptides(psms.select(pl.col("peptide").unique()))  # BestSequence format
         for label, ds, defs in groups:  # the AScore site must be allowed too
@@ -573,6 +573,11 @@ def run(args: argparse.Namespace) -> int:
         record.step("ascore_join", **_counts(psms))
         psms = ptm_filter(psms, symbol, merge)
         record.step("ptm_filter", **_counts(psms))
+        unscored = psms.filter(pl.col("maxAScore").is_null())
+        if unscored.height:
+            raise InputError(f"{unscored.height} PSM(s) carry the {assay} modification but their AScore rows have "
+                             f"no score for it (ModInfo ending with {[symbol, *merge]}), for example "
+                             f"{unscored.select('Dataset', 'Scan', 'peptide').head(2).rows()}")
         lost = sorted(ptm_datasets - set(psms.get_column("Dataset").cast(pl.String).unique().to_list())
                       - incomplete)
         if lost:

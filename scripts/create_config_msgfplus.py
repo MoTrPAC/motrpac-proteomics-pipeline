@@ -196,7 +196,7 @@ def create_arguments():
         required=False,
         type=str,
         help="TMT experiments: plexquant image name and tag in the docker registry of "
-        "--docker_msgf, for example plexquant:v0.1. Required with --plexquant_bundle "
+        "--docker_msgf, for example plexquant:v0.2. Required with --plexquant_bundle "
         "unless --use_plexedpiper is given.",
     ),
     parser.add_argument(

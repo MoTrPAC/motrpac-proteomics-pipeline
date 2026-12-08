@@ -382,12 +382,31 @@ def test_bestsequence_with_other_residues_stops():
     from plexquant.psm import best_ptm_location
     psms = pl.DataFrame({"Dataset": ["d"], "Scan": [1], "peptide": ["K.SS*PEPK.A"]})
     asc = pl.DataFrame({"Dataset": ["d"], "Scan": [1], "OriginalSequence": ["K.SS*PEPK.A"],
-                        "BestSequence": ["R.GGS*AMK.T"], "AScore": [30.0]})
+                        "BestSequence": ["R.GGS*AMK.T"], "AScore": [30.0], "ModInfo": ["STY*"]})
     with pytest.raises(InputError, match="other residues"):
-        best_ptm_location(psms, asc)
+        best_ptm_location(psms, asc, ["*"])
     asc = asc.with_columns(pl.lit("K.S*SPEPK.A").alias("BestSequence"))
-    assert best_ptm_location(psms, asc)["peptide"][0] == "K.S*SPEPK.A"
+    assert best_ptm_location(psms, asc, ["*"])["peptide"][0] == "K.S*SPEPK.A"
 
+
+
+def test_confident_score_uses_only_the_rows_of_the_ptm():
+    """AScore writes one row per modification type. An oxidized M with only one possible
+    position scores 1000; the acetyl site of the same PSM scores 12. confident_score must be
+    the acetyl score (PlexedPiper took the highest of all rows: 1000)."""
+    from plexquant.psm import best_ptm_location
+    pep = "R.M*ELK#ADQLYK.Q"
+    psms = pl.DataFrame({"Dataset": ["d", "d"], "Scan": [1, 2], "peptide": [pep, "R.M*ELKADQLYK.Q"]})
+    asc = pl.DataFrame({"Dataset": ["d"] * 3, "Scan": [1, 1, 2],
+                        "OriginalSequence": [pep, pep, "R.M*ELKADQLYK.Q"],
+                        "BestSequence": [pep, pep, "R.M*ELKADQLYK.Q"],
+                        "AScore": [1000.0, 12.0, 1000.0], "ModInfo": ["M*", "K#", "M*"]})
+    out = best_ptm_location(psms, asc, ["#"]).sort("Scan")
+    assert out.height == 2  # the join keeps every PSM, as before
+    assert out["maxAScore"].to_list() == [12.0, None]  # no acetyl row: no score (the PTM filter drops it)
+    # ub: both remnant symbols are the PTM
+    asc_ub = asc.with_columns(pl.Series("ModInfo", ["M*", "K@", "M*"]))
+    assert best_ptm_location(psms, asc_ub, ["#", "@"]).sort("Scan")["maxAScore"][0] == 12.0
 
 def test_moddefs_header_line_and_modsummary_format(tmp_path):
     """Production ModDefs files start with a header line; PHRP's ModSummary files have
@@ -512,11 +531,11 @@ def test_ascore_may_move_marks_but_not_change_them():
     psms = pl.DataFrame({"Dataset": ["d"], "Scan": [1], "peptide": ["R.GGGSAMPLEK@.T"]})
     def asc(best):
         return pl.DataFrame({"Dataset": ["d"], "Scan": [1], "OriginalSequence": ["R.GGGSAMPLEK@.T"],
-                             "BestSequence": [best], "AScore": [30.0]})
-    assert best_ptm_location(psms, asc("R.GGGSAMPLEK@.T")).height == 1
+                             "BestSequence": [best], "AScore": [30.0], "ModInfo": ["K@"]})
+    assert best_ptm_location(psms, asc("R.GGGSAMPLEK@.T"), ["#", "@"]).height == 1
     for best in ("R.GGGSAMPLEK#.T", "R.GGGS*AMPLEK@.T", "K.GGGSAMPLEK@.T"):  # other mark, extra mark, flank
         with pytest.raises(InputError, match="change the flanks, letters or marks"):
-            best_ptm_location(psms, asc(best))
+            best_ptm_location(psms, asc(best), ["#", "@"])
 
 
 def test_marks_must_be_defined_on_their_residue():
@@ -674,9 +693,9 @@ def test_ascore_cannot_add_a_letter():
     from plexquant.psm import best_ptm_location
     psms = pl.DataFrame({"Dataset": ["d"], "Scan": [1], "peptide": ["K.SS*SPEPTIDER.G"]})
     asc = pl.DataFrame({"Dataset": ["d"], "Scan": [1], "OriginalSequence": ["K.SS*SPEPTIDER.G"],
-                        "BestSequence": ["K.SS*JSPEPTIDER.G"], "AScore": [30.0]})
+                        "BestSequence": ["K.SS*JSPEPTIDER.G"], "AScore": [30.0], "ModInfo": ["STY*"]})
     with pytest.raises(InputError, match="letters"):
-        best_ptm_location(psms, asc)
+        best_ptm_location(psms, asc, ["*"])
 
 
 def test_dot_inside_a_peptide_stops():

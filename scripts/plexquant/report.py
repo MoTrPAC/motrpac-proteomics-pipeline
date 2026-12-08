@@ -27,7 +27,7 @@ STEP_LABELS = {
 }
 FILTER_TEXT = {
     "absParentMassErrorPPM": "precursor mass error (ppm)",
-    "msmsScore": "MS-GF+ score (-log10 SpecEValue)",
+    "msmsScore": "MS-GF+ peptide q-value score (-log10 PepQValue)",
     "peptides_per_1000aa": "peptides per 1000 amino acids",
 }
 WHAT_WAS_DONE = {

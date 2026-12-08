@@ -115,7 +115,7 @@ python3 scripts/create_config_msgfplus.py \
   -c "Rattus norvegicus" \
   -a RefSeq \
   --plexquant_bundle gs://your-bucket/sequences_db/uniprot_rat \
-  --plexquant_image plexquant:v0.1
+  --plexquant_image plexquant:v0.2
 
 # 5. Submit the pipeline
 caper run wdl/proteomics_msgfplus.wdl -i config/experiment_config.json
@@ -289,7 +289,7 @@ To build any container from the `motrpac-proteomics-pipeline` directory:
 docker build -t "prot-msgfplus:v1" -f dockerfiles/Dockerfile.msgfplus .
 
 # Example: Build plexquant container
-docker build --platform linux/amd64 -f dockerfiles/Dockerfile.plexquant -t plexquant:v0.1 .
+docker build --platform linux/amd64 -f dockerfiles/Dockerfile.plexquant -t plexquant:v0.2 .
 
 # Example: Build PlexedPiper container
 docker build -t "prot-plexedpiper:v1" -f dockerfiles/Dockerfile.plexedpiper .
@@ -402,7 +402,7 @@ python3 scripts/create_config_msgfplus.py \
   -c "Rattus norvegicus" \
   -a UniProt \
   --plexquant_bundle gs://proteomics-pipeline/sequences_db/uniprot_rat_2023 \
-  --plexquant_image plexquant:v0.1
+  --plexquant_image plexquant:v0.2
 ```
 
 **Example (Label-Free Global Proteomics):**
@@ -916,7 +916,7 @@ Current versions in Docker containers:
 |:---------|:--------|:----------|
 | MS-GF+ | v2024.03.26 | prot-msgfplus |
 | MASIC | v3.2.8286 | prot-masic |
-| plexquant | v0.1 | plexquant |
+| plexquant | v0.2 | plexquant |
 | PlexedPiper | v0.4.2 | prot-plexedpiper |
 | AScore | v1.0.8315 | prot-ascore |
 | MzidToTsvConverter | v1.5.1 | prot-mzid2tsv |

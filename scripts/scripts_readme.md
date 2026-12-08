@@ -53,7 +53,7 @@ optional arguments:
   --plexquant_bundle PLEXQUANT_BUNDLE
                         TMT experiments: database bundle of the FASTA for plexquant, which quantifies TMT experiments by default. Give the gs:// path of the bundle without its endings (.manifest.json and .annotation.tsv). Required with --plexquant_image unless --use_plexedpiper is given.
   --plexquant_image PLEXQUANT_IMAGE
-                        TMT experiments: plexquant image name and tag in the docker registry of --docker_msgf, for example plexquant:v0.1. Required with --plexquant_bundle unless --use_plexedpiper is given.
+                        TMT experiments: plexquant image name and tag in the docker registry of --docker_msgf, for example plexquant:v0.2. Required with --plexquant_bundle unless --use_plexedpiper is given.
   --use_plexedpiper     TMT experiments: quantify with PlexedPiper, as before plexquant, instead of plexquant. The config then has no plexquant options (as older configs).
 ```
 
@@ -83,7 +83,7 @@ python scripts/create_config_msgfplus.py \
 -i \
 -a RefSeq \
 --plexquant_bundle gs://proteomics-pipetest/sequences_db/ID_007275_FB1B42E8 \
---plexquant_image plexquant:v0.1
+--plexquant_image plexquant:v0.2
 
 ```
 

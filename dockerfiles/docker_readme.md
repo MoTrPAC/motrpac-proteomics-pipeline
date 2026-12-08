@@ -31,7 +31,7 @@ plexquant (the pipeline runs on x86-64 machines, so build for that platform):
 
 ```
 docker build --platform linux/amd64 -f dockerfiles/Dockerfile.plexquant \
-  --build-arg PLEXQUANT_REVISION=$(git rev-parse HEAD) -t plexquant:v0.1 .
+  --build-arg PLEXQUANT_REVISION=$(git rev-parse HEAD) -t plexquant:v0.2 .
 ```
 
 
