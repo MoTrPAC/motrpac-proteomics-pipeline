@@ -3,7 +3,7 @@ version 1.0
 workflow proteomics_msgfplus {
     meta {
         author: "David Jimenez-Morales"
-        version: "v1.1.0"
+        version: "v2.0.0"
 
         task_labels: {
             msgf_sequences: {
@@ -128,6 +128,16 @@ workflow proteomics_msgfplus {
         File? pr_ratio #prioritized inference
         Boolean? unique_only # Unique peptides only (default FALSE)
         Boolean? refine_prior # Refine prior probabilities (default TRUE)
+
+        # plexquant: Python replacement for PlexedPiper. scripts/create_config_msgfplus.py
+        # turns it on for TMT experiments; configs without use_plexquant (all older ones)
+        # run PlexedPiper as before. With use_plexquant = true, wrapper_docker must be a
+        # plexquant image and the database bundle (annotation table + manifest) of the FASTA
+        # is required.
+        Boolean use_plexquant = false
+        File? db_bundle_manifest
+        File? db_bundle_table
+        Float? min_annotation
     }
 
     Boolean isPTM = proteomics_experiment != 'pr'
@@ -273,19 +283,26 @@ workflow proteomics_msgfplus {
                 ReporterIons_output_file = masic.ReporterIons_output_file,
                 SICstats_output_file = masic.SICstats_output_file,
                 syn = phrp.syn,
+                syn_ModSummary = phrp.syn_ModSummary,
                 syn_ascore = ascore.syn_ascore,
                 results_prefix = results_prefix,
                 pr_ratio = pr_ratio,
                 species = species,
                 unique_only = select_first([unique_only]),
                 refine_prior = select_first([refine_prior]),
-                isPTM = isPTM
+                isPTM = isPTM,
+                use_plexquant = use_plexquant,
+                db_bundle_manifest = db_bundle_manifest,
+                db_bundle_table = db_bundle_table,
+                min_annotation = min_annotation
         }
     }
 
     output {
         File? results_rii = wrapper_pp.results_rii
         File? results_ratio = wrapper_pp.results_ratio
+        Array[File]? run_manifest = wrapper_pp.run_manifest
+        Array[File]? pipeline_report = wrapper_pp.pipeline_report
     }
 }
 
@@ -939,12 +956,20 @@ task wrapper_pp {
         Boolean unique_only
         Boolean refine_prior
 
+        # plexquant
+        Boolean use_plexquant = false
+        File? db_bundle_manifest
+        File? db_bundle_table
+        Float? min_annotation
+
         # MASIC
         Array[File?] ReporterIons_output_file = []
         Array[File] SICstats_output_file = []
 
         # #PHRP
         Array[File] syn = []
+        # PHRP's record of the modification symbols it wrote (read by plexquant)
+        Array[File] syn_ModSummary = []
 
         # #ASCORE
         Array[File?] syn_ascore = []
@@ -970,6 +995,10 @@ task wrapper_pp {
         mkdir final_output_phrp
 
         cp ~{sep=" " syn} final_output_phrp
+        if ~{use_plexquant && length(syn_ModSummary) > 0}; then
+            # plexquant takes the PTM symbols from PHRP's ModSummary files (kept in the archive)
+            cp ~{sep=" " syn_ModSummary} final_output_phrp
+        fi
 
         tar -C final_output_phrp -zcvf final_output_phrp.tar.gz .
 
@@ -988,7 +1017,30 @@ task wrapper_pp {
         cp ~{fractions} study_design
         cp ~{references} study_design
 
-        if ~{isPTM}; then
+        if ~{use_plexquant}; then
+            set -euo pipefail
+            if [ -z "~{default="" db_bundle_manifest}" ] || [ -z "~{default="" db_bundle_table}" ]; then
+                echo "use_plexquant = true needs db_bundle_manifest and db_bundle_table" >&2
+                exit 1
+            fi
+            PLEXQUANT_IMAGE="~{docker}" python -m plexquant \
+            -p ~{proteomics_experiment} \
+            -i final_output_phrp \
+            -j final_output_masic \
+            ~{if isPTM then "-a final_output_ascore" else ""} \
+            -f "~{fasta_sequence_db}" \
+            -d ~{sequence_db_name} \
+            -s study_design \
+            -o output_plexedpiper \
+            -g "~{default="no-prior" pr_ratio}" \
+            -n "~{results_prefix}" \
+            -c "~{species}" \
+            -u ~{unique_only} \
+            -r ~{refine_prior} \
+            --bundle-manifest "~{default="" db_bundle_manifest}" \
+            --bundle-table "~{default="" db_bundle_table}" \
+            ~{if defined(min_annotation) then "--min-annotation " + select_first([min_annotation]) else ""}
+        elif ~{isPTM}; then
             Rscript /app/pp.R \
             -p ~{proteomics_experiment} \
             -i final_output_phrp \
@@ -1033,6 +1085,8 @@ task wrapper_pp {
         File? final_output_ascore = if (isPTM == true) then "final_output_ascore.tar.gz" else null
         File results_rii = glob("output_plexedpiper/*RII-peptide.txt")[0]
         File results_ratio = glob("output_plexedpiper/*ratio.txt")[0]
+        Array[File] run_manifest = glob("output_plexedpiper/*run_manifest.json")
+        Array[File] pipeline_report = glob("output_plexedpiper/PIPELINE-REPORT-*.md")
     }
 
     runtime {
@@ -1074,6 +1128,14 @@ task wrapper_pp {
         pr_ratio: {
             type: "parameter",
             label: "PR Ratio File"
+        }
+        db_bundle_manifest: {
+            type: "parameter",
+            label: "Database bundle manifest (plexquant)"
+        }
+        db_bundle_table: {
+            type: "parameter",
+            label: "Database bundle annotation table (plexquant)"
         }
     }
 }

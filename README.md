@@ -38,7 +38,9 @@ Two different software/pipelines are currently supported for peptide identificat
 The **MS-GF+ pipeline** is the primary pipeline used for all MoTrPAC datasets. It uses:
 - [MASIC](https://github.com/PNNL-Comp-Mass-Spec/MASIC) to extract reporter ion peaks from MS2 spectra and create selected ion chromatograms for each MS/MS parent ion
 - [MS-GF+](https://github.com/MSGFPlus/msgfplus) for peptide identification
-- [PlexedPiper](https://github.com/PNNL-Comp-Mass-Spec/PlexedPiper) for relative quantification (TMT data)
+- plexquant ([scripts/plexquant](scripts/plexquant/README.md), Python) for relative quantification of TMT data. It replaces
+  [PlexedPiper](https://github.com/PNNL-Comp-Mass-Spec/PlexedPiper), which still runs configs written before plexquant
+  (or with `--use_plexedpiper`)
 
 **Key Features:**
 - Processes Thermo .raw files
@@ -111,7 +113,9 @@ python3 scripts/create_config_msgfplus.py \
   -d us-docker.pkg.dev/your-project/your-repo/ \
   -m tmt \
   -c "Rattus norvegicus" \
-  -a RefSeq
+  -a RefSeq \
+  --plexquant_bundle gs://your-bucket/sequences_db/uniprot_rat \
+  --plexquant_image plexquant:v0.1
 
 # 5. Submit the pipeline
 caper run wdl/proteomics_msgfplus.wdl -i config/experiment_config.json
@@ -265,7 +269,8 @@ The MS-GF+ proteomics pipeline consists of numerous steps using different softwa
 | `prot-mzid2tsv` | Convert MZID to TSV | MzidToTsvConverter |
 | `prot-phrp` | Peptide hit processing | PeptideHitResultsProcessor |
 | `prot-ascore` | PTM localization | AScore |
-| `prot-plexedpiper` | Relative quantification | PlexedPiper (R package) |
+| `plexquant` | Relative quantification (TMT) | plexquant (Python) |
+| `prot-plexedpiper` | Relative quantification of configs written before plexquant | PlexedPiper (R package) |
 
 ### Pulling Docker Images
 
@@ -282,6 +287,9 @@ To build any container from the `motrpac-proteomics-pipeline` directory:
 ```bash
 # Example: Build MS-GF+ container
 docker build -t "prot-msgfplus:v1" -f dockerfiles/Dockerfile.msgfplus .
+
+# Example: Build plexquant container
+docker build --platform linux/amd64 -f dockerfiles/Dockerfile.plexquant -t plexquant:v0.1 .
 
 # Example: Build PlexedPiper container
 docker build -t "prot-plexedpiper:v1" -f dockerfiles/Dockerfile.plexedpiper .
@@ -363,8 +371,16 @@ python3 scripts/create_config_msgfplus.py \
   [-v BUCKET_NAME_RAW] \              # Optional: separate bucket for raw files
   [-x PR_RATIO] \                     # Optional: global proteomics ratio file (for PTM)
   [-u] \                              # Optional: unique peptides only flag
-  [-i]                                # Optional: refine prior flag
+  [-i] \                              # Optional: refine prior flag
+  [--plexquant_bundle BUNDLE] \       # TMT: database bundle of the FASTA (gs:// path without endings)
+  [--plexquant_image IMAGE] \         # TMT: plexquant image and tag in the -d registry
+  [--use_plexedpiper]                 # TMT: quantify with PlexedPiper instead of plexquant
 ```
+
+TMT experiments are quantified by plexquant: give `--plexquant_bundle` and `--plexquant_image`, or `--use_plexedpiper`
+to write a PlexedPiper config exactly as before. The bundle (`<name>.manifest.json` and `<name>.annotation.tsv`) is built
+once per FASTA with `python -m plexquant.bundle` and holds the gene annotation and the canonical proteins (see the
+[plexquant README](scripts/plexquant/README.md#database-bundles)). Label-free experiments take neither option.
 
 **Complete Example (TMT Phosphoproteomics):**
 
@@ -384,7 +400,9 @@ python3 scripts/create_config_msgfplus.py \
   -x gs://your-bucket-name/results/global/batch1-global-results_ratio.txt \
   -m tmt \
   -c "Rattus norvegicus" \
-  -a UniProt
+  -a UniProt \
+  --plexquant_bundle gs://proteomics-pipeline/sequences_db/uniprot_rat_2023 \
+  --plexquant_image plexquant:v0.1
 ```
 
 **Example (Label-Free Global Proteomics):**
@@ -459,7 +477,11 @@ The pipeline will process multiple raw files in parallel using WDL's scatter-gat
 
 The MS-GF+ pipeline generates numerous output files at each processing step:
 
-### Primary Results (PlexedPiper Output)
+### Primary Results (plexquant or PlexedPiper Output)
+
+plexquant also writes `*-run_manifest.json` (every input with its MD5, the parameters, the FDR filters and the counts
+after each step) and `PIPELINE-REPORT-*.md` (the same facts for people, including the raw files left out because
+they had no results).
 
 **For TMT Experiments:**
 
@@ -534,7 +556,7 @@ python3 scripts/copy_pipeline_results.py \
 
 Options for `-c` (copy_what):
 - `full` - Copy all pipeline outputs
-- `results` - Copy only PlexedPiper results
+- `results` - Copy only the quantification results (with plexquant's run manifest and report)
 
 ## Monitoring and Job Management
 
@@ -610,7 +632,7 @@ The workflow processes each .raw file through the following steps:
 **Step 5: MzidToTSV** - Convert identifications to TSV
 **Step 6: PHRP** - Peptide hit processing
 **Step 7: AScore** - PTM localization (for PTM experiments)
-**Step 8: PlexedPiper** - Relative quantification and protein inference
+**Step 8: plexquant** (PlexedPiper for configs written before plexquant) - Relative quantification and protein inference
 
 Each step is modular and can be run independently if needed.
 
@@ -621,7 +643,7 @@ Each step is modular and can be run independently if needed.
 
 The pipeline uses a **scatter-gather pattern**:
 1. **Scatter**: Process each raw file in parallel through steps 0-7
-2. **Gather**: Combine results from all files in PlexedPiper (step 8)
+2. **Gather**: Combine results from all files in plexquant or PlexedPiper (step 8)
 3. **Output**: Generate final protein/peptide quantification tables
 
 ## Pipeline Details
@@ -783,7 +805,7 @@ python3 scripts/copy_pipeline_results.py \
 Options:
 
 - `-c full` - Copy all MS-GF+ outputs
-- `-c results` - Copy only PlexedPiper results
+- `-c results` - Copy only the quantification results (with plexquant's run manifest and report)
 
 #### `generate_file_manifest.py`
 Generates a manifest of files in a GCS bucket.
@@ -894,6 +916,7 @@ Current versions in Docker containers:
 |:---------|:--------|:----------|
 | MS-GF+ | v2024.03.26 | prot-msgfplus |
 | MASIC | v3.2.8286 | prot-masic |
+| plexquant | v0.1 | plexquant |
 | PlexedPiper | v0.4.2 | prot-plexedpiper |
 | AScore | v1.0.8315 | prot-ascore |
 | MzidToTsvConverter | v1.5.1 | prot-mzid2tsv |

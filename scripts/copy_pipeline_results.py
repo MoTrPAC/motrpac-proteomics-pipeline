@@ -46,6 +46,9 @@ PREFIX = "\033["
 SUFFIX = "\033[0m"
 
 
+# Outputs that only some jobs have (plexquant run manifest and pipeline report).
+OPTIONAL_OUTPUTS = {"run_manifest", "pipeline_report"}
+
 class ColoredFormatter(logging.Formatter):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -432,6 +435,9 @@ class TaskSpec:
                     output_name,
                     type(file_to_copy),
                 )
+        elif output_name in OPTIONAL_OUTPUTS:
+            # only in jobs run with plexquant (use_plexquant = true)
+            self.logger.info("----> No %s in this job", output_name)
         else:
             self.logger.error("----> Unable to copy %s, key does not exist", output_name)
 
@@ -833,6 +839,8 @@ def main():
                         "final_output_masic_tar",
                         "final_output_phrp_tar",
                         "final_output_ascore",
+                        "run_manifest",
+                        "pipeline_report",
                     ],
                 )
             else:
@@ -850,6 +858,8 @@ def main():
                     "final_output_masic_tar",
                     "final_output_phrp_tar",
                     "final_output_ascore",
+                    "run_manifest",
+                    "pipeline_report",
                 ],
                 output_folder=copy_job.destination_folder,
                 inputs=[
@@ -867,7 +877,7 @@ def main():
                     task_id="wrapper_pp",
                     stdout_filename=None,
                     command_filename=None,
-                    outputs=["results_ratio", "results_rii"],
+                    outputs=["results_ratio", "results_rii", "run_manifest", "pipeline_report"],
                     output_folder=f"{copy_job.destination_folder}",
                 )
             else:

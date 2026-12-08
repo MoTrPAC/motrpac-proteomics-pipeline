@@ -950,7 +950,10 @@ def main():
         logger.warning(
             "No reference channels found in vial metadata. Using QuantBlock=1 as reference placeholder."
         )
-        references = samples[["PlexID", "QuantBlock"]].copy()
+        # One row per plex and QuantBlock (one row per sample would be read as
+        # repeated references; PlexedPiper's dcast then counts rows instead of
+        # keeping intensities).
+        references = samples[["PlexID", "QuantBlock"]].drop_duplicates().copy()
         references["Reference"] = 1
 
     logger.info("  references.txt: %d reference(s) across %d plex(es)",

@@ -182,6 +182,29 @@ def create_arguments():
         type=str,
         help="Name of Protein database (either RefSeq or UniProt)",
     ),
+    parser.add_argument(
+        "--plexquant_bundle",
+        required=False,
+        type=str,
+        help="TMT experiments: database bundle of the FASTA for plexquant, which quantifies "
+        "TMT experiments by default. Give the gs:// path of the bundle without its endings "
+        "(.manifest.json and .annotation.tsv). Required with --plexquant_image unless "
+        "--use_plexedpiper is given.",
+    ),
+    parser.add_argument(
+        "--plexquant_image",
+        required=False,
+        type=str,
+        help="TMT experiments: plexquant image name and tag in the docker registry of "
+        "--docker_msgf, for example plexquant:v0.1. Required with --plexquant_bundle "
+        "unless --use_plexedpiper is given.",
+    ),
+    parser.add_argument(
+        "--use_plexedpiper",
+        action="store_true",
+        help="TMT experiments: quantify with PlexedPiper, as before plexquant, instead of "
+        "plexquant. The config then has no plexquant options (as older configs).",
+    ),
 
     return parser
 
@@ -210,6 +233,9 @@ class MSGFConfigurationGenerator:
     sequence_db_name: str
     output_folder_local: str
     output_config_json: str
+    plexquant_bundle: str
+    plexquant_image: str
+    use_plexedpiper: bool
 
     def __init__(self):
         """
@@ -258,6 +284,35 @@ class MSGFConfigurationGenerator:
         self.output_folder_local = self.args.output_folder_local.rstrip("/")
         self.output_config_json = self.args.output_config_json
 
+    def check_quantification_options(self):
+        """
+        TMT experiments are quantified by plexquant, unless --use_plexedpiper is given.
+        Checked before the raw files are listed on GCP.
+
+        :raise: ValueError
+        """
+        given = [
+            name
+            for name, value in (
+                ("--plexquant_bundle", self.plexquant_bundle),
+                ("--plexquant_image", self.plexquant_image),
+            )
+            if value
+        ]
+        if self.quant_method != "tmt" or self.use_plexedpiper:
+            if given:
+                raise ValueError(
+                    f"{' and '.join(given)}: only for TMT experiments quantified by "
+                    "plexquant (not with label-free or --use_plexedpiper)"
+                )
+        elif len(given) < 2:
+            raise ValueError(
+                "TMT experiments are quantified by plexquant: give --plexquant_bundle and "
+                "--plexquant_image (or --use_plexedpiper to quantify with PlexedPiper, "
+                "as before)"
+            )
+        self.plexquant = self.quant_method == "tmt" and not self.use_plexedpiper
+
     def argument_validation_output(self):
         """
         Prints a summary of the passed-in args to the user
@@ -272,6 +327,12 @@ class MSGFConfigurationGenerator:
         print("+ MSGFplus parameter FOLDER location: ", self.parameters_msgf)
         print("+ Docker registry for MSGF containers: ", self.docker_msgf)
         print("+ Species: ", self.species)
+        if self.quant_method == "tmt":
+            if self.plexquant:
+                print("+ Quantification: plexquant, image", self.plexquant_image)
+                print("+ plexquant database bundle: ", self.plexquant_bundle)
+            else:
+                print("+ Quantification: PlexedPiper (--use_plexedpiper)")
         if self.pr_ratio is not None:
             print(
                 "+ Global proteomics file (for prioritized inference): ", self.pr_ratio
@@ -427,6 +488,15 @@ class MSGFConfigurationGenerator:
         self.json_data["proteomics_msgfplus.refine_prior"] = self.refine_prior
         self.json_data["proteomics_msgfplus.unique_only"] = self.unique_only
         self.json_data["proteomics_msgfplus.sequence_db_name"] = self.sequence_db_name
+        # TMT quantification: plexquant (default) replaces PlexedPiper in wrapper_pp
+        if self.plexquant:
+            bundle = self.plexquant_bundle
+            self.json_data["proteomics_msgfplus.use_plexquant"] = True
+            self.json_data["proteomics_msgfplus.db_bundle_manifest"] = f"{bundle}.manifest.json"
+            self.json_data["proteomics_msgfplus.db_bundle_table"] = f"{bundle}.annotation.tsv"
+            self.json_data["proteomics_msgfplus.wrapper_docker"] = (
+                f"{self.docker_msgf}/{self.plexquant_image}"
+            )
         # Extract proteomics experiment (pr/ph/ub/ac) from experiment_prot
         experiment_split = self.experiment_prot.split("-")
         proteomics_experiment = experiment_split[0]
@@ -441,6 +511,7 @@ def main():
     # PROCESS ARGUMENTS
     opts = MSGFConfigurationGenerator()
     opts.sanitize_options()
+    opts.check_quantification_options()
     opts.argument_validation_output()
     opts.load_template()
     json_data = opts.fill_json()

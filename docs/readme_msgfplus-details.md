@@ -192,7 +192,39 @@ mono /app/ascore/AScore_Console.exe \
 
 ### Step 8: Relative Quantification
 
-Step for processing TMT data proteomics data using [PlexedPiper](https://github.com/PNNL-Comp-Mass-Spec/PlexedPiper) and generate reporter ion intensity and ratio tables.
+Step for processing TMT data proteomics data and generate reporter ion intensity and ratio tables. Configs made by
+`scripts/create_config_msgfplus.py` run plexquant ([`scripts/plexquant`](../scripts/plexquant/README.md), Python), the
+replacement for [PlexedPiper](https://github.com/PNNL-Comp-Mass-Spec/PlexedPiper). Configs without
+`use_plexquant = true` (all configs written before plexquant, or made with `--use_plexedpiper`) run PlexedPiper as
+before.
+
+plexquant (`use_plexquant = true`) also needs the database bundle of the FASTA (`db_bundle_manifest`,
+`db_bundle_table`) and PHRP's `*_syn_ModSummary.txt` files, which the task copies into `final_output_phrp`. Besides
+the two tables, it writes `*-run_manifest.json` and `PIPELINE-REPORT-*.md`; a raw file of `fractions.txt` without
+results is left out with a warning and listed in the report.
+
+Container: `plexquant`
+
+```
+python -m plexquant \
+-p ${proteomics_experiment} \
+-i final_output_phrp \
+-j final_output_masic \
+[-a final_output_ascore] \
+-f ${fasta_sequence_db} \
+-d ${sequence_db_name} \
+-s study_design \
+-o output_plexedpiper \
+-g ${pr_ratio or no-prior} \
+-n ${results_prefix} \
+-c "${species}" \
+-u ${unique_only} \
+-r ${refine_prior} \
+--bundle-manifest ${db_bundle_manifest} \
+--bundle-table ${db_bundle_table}
+```
+
+PlexedPiper:
 
 Inputs: 
 - MS/MS identifications from the MS-GF+ search engine

@@ -1,0 +1,3 @@
+# Build context filter for Dockerfile.plexquant only (BuildKit reads <Dockerfile>.dockerignore)
+**/__pycache__
+**/*.pyc

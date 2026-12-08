@@ -11,7 +11,8 @@ The MSGF+ proteomics pipelines consists of numerous steps using different softwa
 | [Dockerfile.mzid2tsv](Dockerfile.mzid2tsv) | prot-mzid2tsv |
 | [Dockerfile.phrp](Dockerfile.phrp) | prot-phrp |
 | [Dockerfile.ppmerror](Dockerfile.ppmerror) | prot-ppmerror |
-| [Dockerfile.plexedpiper](Dockerfile.plexedpiper) | prot-plexedpiper |
+| [Dockerfile.plexquant](Dockerfile.plexquant) | plexquant (TMT quantification, replaces PlexedPiper) |
+| [Dockerfile.plexedpiper](Dockerfile.plexedpiper) | prot-plexedpiper (configs written before plexquant) |
 
 You can pull any of them to your system by running the command:
 
@@ -24,6 +25,13 @@ To build any of them, from the `github/MoTrPAC/motrpac-proteomics-pipeline` dire
 
 ```
 docker build -t "prot-msgfplus:v1" -f dockerfiles/Dockerfile.msgfplus .
+```
+
+plexquant (the pipeline runs on x86-64 machines, so build for that platform):
+
+```
+docker build --platform linux/amd64 -f dockerfiles/Dockerfile.plexquant \
+  --build-arg PLEXQUANT_REVISION=$(git rev-parse HEAD) -t plexquant:v0.1 .
 ```
 
 

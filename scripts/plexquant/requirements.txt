@@ -1,0 +1,3 @@
+# Runtime dependencies of plexquant, pinned (plan R5). Tests also need pytest.
+numpy==2.5.5
+polars==2.2.0

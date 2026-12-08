@@ -334,8 +334,12 @@ references <- if(has_ref) {
     dplyr::rename(Reference = ReporterAlias)
 } else {
   message(" (no references available: value 1 would be added instead) ", appendLF = FALSE)
+  # One row per plex and QuantBlock (one row per sample would be read as
+  # repeated references; PlexedPiper's dcast then counts rows instead of
+  # keeping intensities).
   samples %>%
-    dplyr::select(-ReporterName, -MeasurementName, -ReporterAlias) %>%
+    dplyr::select(PlexID, QuantBlock) %>%
+    dplyr::distinct() %>%
     mutate(Reference = 1)
 }
 

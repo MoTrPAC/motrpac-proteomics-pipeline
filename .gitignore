@@ -17,3 +17,10 @@ pyenv372
 .Rproj.user
 scripts/scripts.Rproj
 scripts/.Rhistory
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# local planning notes (not part of the repository)
+plan/

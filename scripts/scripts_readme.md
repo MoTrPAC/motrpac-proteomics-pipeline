@@ -10,7 +10,7 @@ It creates the MSGF+ pipeline configuration json file required to submit jobs wi
 How to run:
 
 ```angular2html
-usage: create_config_msgfplus.py [-h] -g GCP_PROJECT -o OUTPUT_FOLDER_LOCAL -y OUTPUT_CONFIG_JSON -m QUANT_METHOD -e EXPERIMENT_PROT -b BUCKET_NAME_CONFIG -p PARAMETERS_MSGF -s STUDY_DESIGN_LOCATION -q SEQUENCE_DB [-v BUCKET_NAME_RAW] -f FOLDER_RAW -d DOCKER_MSGF [-r RESULTS_PREFIX] [-x PR_RATIO] -c SPECIES [-u] [-i] -a SEQUENCE_DB_NAME
+usage: create_config_msgfplus.py [-h] -g GCP_PROJECT -o OUTPUT_FOLDER_LOCAL -y OUTPUT_CONFIG_JSON -m QUANT_METHOD -e EXPERIMENT_PROT -b BUCKET_NAME_CONFIG -p PARAMETERS_MSGF -s STUDY_DESIGN_LOCATION -q SEQUENCE_DB [-v BUCKET_NAME_RAW] -f FOLDER_RAW -d DOCKER_MSGF [-r RESULTS_PREFIX] [-x PR_RATIO] -c SPECIES [-u] [-i] -a SEQUENCE_DB_NAME [--plexquant_bundle PLEXQUANT_BUNDLE] [--plexquant_image PLEXQUANT_IMAGE] [--use_plexedpiper]
 
 Script to generate a proteomics configuration file from raw files in buckets
 
@@ -50,7 +50,16 @@ optional arguments:
   -i, --refine_prior    The presence of this flag determines whether peptides are allowed to match multiple proteins in the prior. That is, the greedy set cover algorithm is only applied to the set of proteins not in the prior. If FALSE (default), the algorithm is applied to the prior and non-prior sets separately before combining
   -a SEQUENCE_DB_NAME, --sequence_db_name SEQUENCE_DB_NAME
                         Name of Protein database (either RefSeq or UniProt)
+  --plexquant_bundle PLEXQUANT_BUNDLE
+                        TMT experiments: database bundle of the FASTA for plexquant, which quantifies TMT experiments by default. Give the gs:// path of the bundle without its endings (.manifest.json and .annotation.tsv). Required with --plexquant_image unless --use_plexedpiper is given.
+  --plexquant_image PLEXQUANT_IMAGE
+                        TMT experiments: plexquant image name and tag in the docker registry of --docker_msgf, for example plexquant:v0.1. Required with --plexquant_bundle unless --use_plexedpiper is given.
+  --use_plexedpiper     TMT experiments: quantify with PlexedPiper, as before plexquant, instead of plexquant. The config then has no plexquant options (as older configs).
 ```
+
+TMT experiments are quantified by plexquant ([`plexquant/README.md`](plexquant/README.md)). The plexquant config has four
+more lines than a PlexedPiper one: `use_plexquant`, `db_bundle_manifest`, `db_bundle_table`, and `wrapper_docker` set to
+the plexquant image. With `--use_plexedpiper` the config is the same as before plexquant.
 
 Example:
 
@@ -71,9 +80,10 @@ python scripts/create_config_msgfplus.py \
 -x gs://gcp-project-name/test/results/pr/test-msgfplus-pr-tmt-20220605/wrapper_results/test-pr-results-20220605-20220606_154958-results_ratio.txt \
 -m tmt \
 -c "Rattus norvegicus" \
--u false \
--i true \
--a RefSeq
+-i \
+-a RefSeq \
+--plexquant_bundle gs://proteomics-pipetest/sequences_db/ID_007275_FB1B42E8 \
+--plexquant_image plexquant:v0.1
 
 ```
 

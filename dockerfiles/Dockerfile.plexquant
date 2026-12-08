@@ -1,0 +1,20 @@
+# Dockerfile plexquant (Python replacement for the PlexedPiper step, wrapper_pp)
+# Build from the repository root:
+#   docker build --platform linux/amd64 -f dockerfiles/Dockerfile.plexquant -t plexquant:v0.1 .
+# python:3.12-slim (Python 3.12.16), pinned by digest on 2026-12-04 for reproducible builds
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+
+COPY scripts/plexquant/requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
+
+COPY scripts/plexquant /app/plexquant
+# Build with --build-arg PLEXQUANT_REVISION=$(git rev-parse HEAD): recorded in every run manifest
+ARG PLEXQUANT_REVISION=unknown
+ENV PYTHONPATH=/app \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PLEXQUANT_REVISION=${PLEXQUANT_REVISION}
+
+# Usage: python -m plexquant ...   (same options as scripts/pp.R; see plexquant/cli.py)
+#        python -m plexquant.bundle ...   (build a database bundle)
+#        python -m plexquant.combine ...  (combine two study designs for a merge)
+WORKDIR /app
