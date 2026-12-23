@@ -1,0 +1,21 @@
+{
+    "proteomics_fragpipe.raw_file": ["gcp-raw/RAW/run1.raw", "gcp-raw/RAW/run2.raw"],
+    "proteomics_fragpipe.metadata_sample": "gcp-raw/MOTRPAC_PHASE_TISSUE_PR_SITE_DATE_metadata_sample.txt",
+    "proteomics_fragpipe.sample_types": "Sample,QC-PlateControl",
+    "proteomics_fragpipe.fasta_sequence_db": "gcp-fasta/proteome.fasta",
+    "proteomics_fragpipe.db_bundle_manifest": "gcp-bundle/bundle.manifest.json",
+    "proteomics_fragpipe.db_bundle_table": "gcp-bundle/bundle.annotation.tsv",
+    "proteomics_fragpipe.fragpipe_package": "gcp-licensed/FragPipe-25.0-linux.zip",
+    "proteomics_fragpipe.fragpipe_workflow_name": "LFQ-MBR",
+    "proteomics_fragpipe.fragpipe_workflow_overrides": "gcp-parameters/fragpipe/lfq-mbr_iontrap-ms2.overrides",
+    "proteomics_fragpipe.results_prefix": "results-prefix",
+    "proteomics_fragpipe.fragpipe_docker": "docker-repository/fragpipe-base:v0.1.0",
+    "proteomics_fragpipe.fragpipe_ncpu": 16,
+    "proteomics_fragpipe.fragpipe_ramGB": 64,
+    "proteomics_fragpipe.fragpipe_disk": 200,
+    "proteomics_fragpipe.lfquant_docker": "docker-repository/lfquant:v0.1.0",
+    "proteomics_fragpipe.lfquant_ncpu": 4,
+    "proteomics_fragpipe.lfquant_ramGB": 16,
+    "proteomics_fragpipe.lfquant_disk": 50,
+    "proteomics_fragpipe.num_preemptible_attempts": 0
+}

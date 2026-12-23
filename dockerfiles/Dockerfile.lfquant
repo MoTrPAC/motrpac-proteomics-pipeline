@@ -1,0 +1,18 @@
+# Image for the lfquant task of wdl/proteomics_fragpipe.wdl: MoTrPAC protein and peptide tables, run manifest
+# and pipeline report from FragPipe's label-free results (scripts/lfquant).
+#
+# Build from the repository root (amd64, as on Google Cloud):
+#   docker build --platform linux/amd64 -f dockerfiles/Dockerfile.lfquant -t lfquant:v0.1.0 .
+FROM python:3.12-slim
+
+LABEL org.opencontainers.image.title="lfquant" \
+      org.opencontainers.image.description="MoTrPAC tables and report from FragPipe label-free results" \
+      org.opencontainers.image.version="v0.1.0" \
+      org.opencontainers.image.authors="David JM (biodavidjm)"
+
+COPY scripts/lfquant/requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
+COPY scripts/lfquant /app/lfquant
+ENV PYTHONPATH=/app PYTHONDONTWRITEBYTECODE=1
+WORKDIR /work
+CMD ["python", "-m", "lfquant", "--help"]

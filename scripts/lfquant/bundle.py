@@ -1,0 +1,56 @@
+"""The MoTrPAC database bundle: a JSON manifest and an annotation table, one row per FASTA entry.
+
+The annotation table has, among others, the columns fasta_id (first word of the FASTA header, as search
+engines report it), protein_id (the canonical MoTrPAC protein ID), gene_symbol, entrez_id, organism_name and
+is_contaminant. lfquant uses it only as data; it does not depend on the code that builds bundles.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+ANNOTATION_COLUMNS = ("fasta_id", "protein_id", "gene_symbol", "entrez_id", "organism_name", "is_contaminant")
+
+
+@dataclass
+class Bundle:
+    name: str
+    database: str
+    organism: str
+    fasta_file: str
+    fasta_md5: str
+    by_fasta_id: dict[str, dict]
+
+    def annotate(self, fasta_id: str) -> dict:
+        return self.by_fasta_id.get(fasta_id, {})
+
+
+def md5(path: str | Path) -> str:
+    h = hashlib.md5()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def load_bundle(manifest: str | Path, table: str | Path) -> Bundle:
+    meta = json.loads(Path(manifest).read_text())
+    expected = meta.get("annotation_table", {}).get("md5")
+    if expected and md5(table) != expected:
+        raise SystemExit(f"{table} does not match the bundle manifest (MD5 differs)")
+    rows = {}
+    with open(table, newline="") as fh:
+        reader = csv.DictReader(fh, delimiter="\t")
+        missing = [c for c in ANNOTATION_COLUMNS if c not in (reader.fieldnames or [])]
+        if missing:
+            raise SystemExit(f"bundle table lacks the column(s) {missing}")
+        for r in reader:
+            rows[r["fasta_id"]] = r
+    fasta = meta.get("fasta", {})
+    return Bundle(name=meta.get("name", ""), database=meta.get("database", ""),
+                  organism=meta.get("organism_name", ""), fasta_file=fasta.get("file", ""),
+                  fasta_md5=fasta.get("md5", ""), by_fasta_id=rows)

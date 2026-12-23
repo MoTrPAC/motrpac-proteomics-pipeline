@@ -1,0 +1,31 @@
+# Runtime image for the FragPipe task of wdl/proteomics_fragpipe.wdl.
+#
+# It holds only what FragPipe 25.0+ needs to run on Linux (Java 17+, glibc 2.28+ and a few system libraries).
+# It does NOT contain FragPipe: MSFragger, IonQuant and the other proprietary components are licensed per
+# user (University of Michigan Academic License) and may not be redistributed, so the workflow receives the
+# user's own licensed FragPipe Linux zip as an input (fragpipe_package) and unpacks it at run time.
+#
+# The image also holds the pipeline's run script, /app/run_fragpipe.sh (scripts/fragpipe/run_fragpipe.sh).
+#
+# Build from the repository root (amd64, as on Google Cloud):
+#   docker build --platform linux/amd64 -f dockerfiles/Dockerfile.fragpipe -t fragpipe-base:v0.1.0 .
+FROM eclipse-temurin:17-jre-noble
+
+LABEL org.opencontainers.image.title="fragpipe-base" \
+      org.opencontainers.image.description="Runtime for FragPipe 25.0+ (FragPipe itself is supplied at run time)" \
+      org.opencontainers.image.version="v0.1.0" \
+      org.opencontainers.image.authors="David JM (biodavidjm)"
+
+# unzip: unpack the FragPipe package; procps: FragPipe checks running processes; libicu74: needed by the
+# self-contained Thermo raw-file reader (BatmassIoThermoServer); libgomp1: OpenMP for native tools such as
+# Percolator; fontconfig and fonts: Java writes plots without a display.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       unzip procps libicu74 libgomp1 fontconfig fonts-dejavu-core ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV JAVA_TOOL_OPTIONS="-Djava.awt.headless=true"
+COPY scripts/fragpipe/run_fragpipe.sh /app/run_fragpipe.sh
+RUN chmod 755 /app/run_fragpipe.sh
+WORKDIR /work
+CMD ["/bin/bash"]
