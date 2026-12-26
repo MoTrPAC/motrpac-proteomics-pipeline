@@ -1,0 +1,9 @@
+# Changes applied to FragPipe's built-in workflow "LFQ-MBR" for data with high-resolution (Orbitrap) MS2
+# spectra. FragPipe's search settings for such data are kept; only the quantification output is changed.
+#
+# Format: one FragPipe workflow setting per line, key=value; lines starting with # are ignored.
+
+# Keep the Intensity columns unnormalised. IonQuant's default (1) rescales each run so that runs have the same
+# overall intensity, which can hide real differences in total signal between groups. Normalisation is left
+# to the analysis.
+ionquant.normalization=0

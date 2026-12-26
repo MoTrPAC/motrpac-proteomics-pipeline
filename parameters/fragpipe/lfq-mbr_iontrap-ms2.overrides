@@ -1,0 +1,24 @@
+# Changes applied to FragPipe's built-in workflow "LFQ-MBR" (closed search, then IonQuant label-free
+# quantification with match-between-runs) for data with MS2 spectra read in the ion trap (low resolution),
+# for example from an Orbitrap Fusion Lumos with MS1 in the Orbitrap (120K) and HCD MS2 in the ion trap.
+#
+# Format: one FragPipe workflow setting per line, key=value. The workflow task copies the built-in workflow
+# from the FragPipe package, replaces each listed key (or adds it), then runs FragPipe. Lines starting with #
+# are ignored. Everything not listed keeps FragPipe's default.
+
+# Fragment tolerance 0.5 Da, the usual tolerance for ion-trap MS2; the built-in value is 20 ppm, meant for
+# Orbitrap MS2.
+msfragger.fragment_mass_tolerance=0.5
+msfragger.fragment_mass_units=0
+
+# Deisotoping needs resolved isotope peaks, which low-resolution MS2 spectra do not have.
+msfragger.deisotope=0
+
+# Mass calibration only; the built-in "calibration and parameter optimization" (2) also tunes the fragment
+# tolerance, which is fixed here.
+msfragger.calibrate_mass=1
+
+# Keep the Intensity columns unnormalised. IonQuant's default (1) rescales each run so that runs have the same
+# overall intensity; in a test this removed differences in total signal between groups of samples that the
+# raw intensities (and MaxQuant's) show. Normalisation is left to the analysis.
+ionquant.normalization=0
