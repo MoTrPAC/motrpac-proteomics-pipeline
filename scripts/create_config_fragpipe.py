@@ -11,10 +11,11 @@ metadata_sample.txt has one row per raw file, with at least the columns raw_file
 and sample_type (Sample, QC-PlateControl, QC-ExternalStandard, QC-Blank, ...). This script
 
   1. checks that the raw files listed in metadata_sample.txt and the raw files in RAW/ are the same;
-  2. keeps the runs whose sample_type is in --sample-types (default: Sample and QC-PlateControl);
+  2. keeps the runs whose sample_type is in --sample-types (default: Sample and, if the
+     batch has them, QC-PlateControl);
   3. fills inputs/templates/fragpipe/config-fragpipe-lfq.json with those raw files, the metadata file, the
      FASTA, the database bundle, the licensed FragPipe package, the FragPipe workflow name and the
-     optional overrides file, and sizes the machine from the number and total size of the raw files.
+     overrides file, and sizes the machine from the number and total size of the raw files.
 
 The workflow reads metadata_sample.txt itself, so no extra sample sheet is written.
 Usage: python scripts/create_config_fragpipe.py --help   (needs google-cloud-storage and GCP credentials)
@@ -70,6 +71,20 @@ def check_runs(rows: list[dict], raw_in_bucket: dict[str, int]) -> None:
                          f"{len(not_listed)} in RAW/ but not listed {not_listed[:3]}")
 
 
+def select_types(requested: str | None, present: set[str]) -> list[str]:
+    """The sample types to process: those requested (all must be in the batch), or the default ones it has."""
+    if requested is None:
+        types = [t for t in DEFAULT_SAMPLE_TYPES if t in present]
+    else:
+        types = [t.strip() for t in requested.split(",") if t.strip()]
+        unknown = sorted(set(types) - present)
+        if unknown:
+            raise SystemExit(f"--sample-types not present in metadata_sample.txt: {unknown}")
+    if not types:
+        raise SystemExit(f"no runs to process; sample types in metadata_sample.txt: {sorted(present)}")
+    return types
+
+
 def size_machine(n_files: int, total_bytes: int) -> dict:
     """CPU, memory and disk for the FragPipe task. The disk holds the raw files plus FragPipe's work files
     (search results and quantification indexes, assumed at most twice the raw size) and the package."""
@@ -79,7 +94,7 @@ def size_machine(n_files: int, total_bytes: int) -> dict:
 
 def build_config(template: dict, *, raw_files: list[str], metadata: str, sample_types: list[str], fasta: str,
                  bundle_manifest: str, bundle_table: str, package: str, workflow_name: str,
-                 workflow_overrides: str | None, docker_repository: str,
+                 workflow_overrides: str, docker_repository: str,
                  results_prefix: str, machine: dict) -> dict:
     cfg = {}
     for key, value in template.items():
@@ -95,15 +110,12 @@ def build_config(template: dict, *, raw_files: list[str], metadata: str, sample_
         f"{WF}.db_bundle_table": bundle_table,
         f"{WF}.fragpipe_package": package,
         f"{WF}.fragpipe_workflow_name": workflow_name,
+        f"{WF}.fragpipe_workflow_overrides": workflow_overrides,
         f"{WF}.results_prefix": results_prefix,
         f"{WF}.fragpipe_ncpu": machine["ncpu"],
         f"{WF}.fragpipe_ramGB": machine["ramGB"],
         f"{WF}.fragpipe_disk": machine["disk"],
     })
-    if workflow_overrides:
-        cfg[f"{WF}.fragpipe_workflow_overrides"] = workflow_overrides
-    else:
-        cfg.pop(f"{WF}.fragpipe_workflow_overrides", None)
     return cfg
 
 
@@ -118,14 +130,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="gs:// path of your licensed FragPipe Linux zip (FragPipe 25.0 or later)")
     p.add_argument("--workflow-name", default="LFQ-MBR",
                    help="built-in FragPipe workflow to run (default: %(default)s)")
-    p.add_argument("--workflow-overrides", default=None,
+    p.add_argument("--workflow-overrides", required=True,
                    help="gs:// path of a file of key=value FragPipe settings that replace the workflow's, e.g. "
                         "parameters/fragpipe/lfq-mbr_iontrap-ms2.overrides for ion-trap MS2 data")
     p.add_argument("--docker-repository", required=True,
                    help="registry with the pipeline images, e.g. us-docker.pkg.dev/your-project/your-repo")
     p.add_argument("--results-prefix", required=True, help="prefix of the result file names")
-    p.add_argument("--sample-types", default=",".join(DEFAULT_SAMPLE_TYPES),
-                   help="comma-separated sample_type values to process (default: %(default)s)")
+    p.add_argument("--sample-types", default=None,
+                   help="comma-separated sample_type values to process (default: Sample and, if the batch has "
+                        "them, QC-PlateControl)")
     p.add_argument("--gcp-project", default=None, help="GCP project for the storage client (default: from credentials)")
     p.add_argument("-o", "--output", required=True, help="local path of the JSON config to write")
     return p.parse_args(argv)
@@ -146,10 +159,7 @@ def main(argv: list[str] | None = None) -> None:
     rows = read_metadata(metas[0].download_as_text())
     check_runs(rows, raw)
 
-    types = [t.strip() for t in args.sample_types.split(",") if t.strip()]
-    unknown = sorted(set(types) - {r["sample_type"] for r in rows})
-    if unknown:
-        raise SystemExit(f"--sample-types not present in metadata_sample.txt: {unknown}")
+    types = select_types(args.sample_types, {r["sample_type"] for r in rows})
     keep = [r for r in rows if r["sample_type"] in types]
     raw_files = [f"gs://{bucket}/{folder}/{r['raw_file']}" for r in keep]
     total = sum(raw[r["raw_file"]] for r in keep)

@@ -26,9 +26,11 @@ def files(tmp_path):
     table = tmp_path / "bundle.annotation.tsv"
     pd.DataFrame(BUNDLE_ROWS, columns=["fasta_id", "protein_id", "gene_symbol", "entrez_id", "organism_name",
                                        "is_contaminant"]).to_csv(table, sep="\t", index=False)
+    fasta = tmp_path / "x.fasta"
+    fasta.write_text(">sp|P02768|ALBU_HUMAN\nMKWVTF\n")
     manifest = tmp_path / "bundle.manifest.json"
     manifest.write_text(json.dumps({"name": "test", "database": "UNIPROT", "organism_name": "Homo sapiens",
-                                    "fasta": {"file": "x.fasta", "md5": "0"},
+                                    "fasta": {"file": "x.fasta", "md5": hashlib.md5(fasta.read_bytes()).hexdigest()},
                                     "annotation_table": {"md5": hashlib.md5(table.read_bytes()).hexdigest()}}))
     meta = tmp_path / "metadata_sample.txt"
     meta.write_text("raw_file\tsample_id\tsample_type\tinjection_order\n"
@@ -58,7 +60,7 @@ def files(tmp_path):
         "Mapped Proteins": ["sp|P02768-2|ALBU_HUMAN", None, None],
         "90000000001 Intensity": [512.0, 0.0, 5.0],
         "QCpool_1 Intensity": [256.0, 64.0, 5.0],
-        "90000000001 Match Type": ["MS/MS", "unmatched", "MS/MS"],
+        "90000000001 Match Type": ["MBR", "MS/MS", "MS/MS"],  # AEFAEVSK: identified, intensity 0
         "QCpool_1 Match Type": ["MBR", "MS/MS", "MS/MS"],
     }).to_csv(pep, sep="\t", index=False)
     wf = tmp_path / "fragpipe.workflow"
@@ -66,15 +68,21 @@ def files(tmp_path):
                   "msfragger.table.var-mods=15.9949,M,true,3; 42.0106,[^,true,1; 79.96633,STY,false,3\n")
     log = tmp_path / "log.txt"
     log.write_text("Version info:\nFragPipe version 25.0\nMSFragger version 4.5\nIonQuant version 1.17.3\n")
-    return dict(table=table, manifest=manifest, meta=meta, exps=exps, prot=prot, pep=pep, wf=wf, log=log,
+    return dict(fasta=fasta, table=table, manifest=manifest, meta=meta, exps=exps, prot=prot, pep=pep, wf=wf, log=log,
                 tmp=tmp_path)
 
 
 def test_bundle_md5_is_checked(files):
-    assert len(load_bundle(files["manifest"], files["table"]).by_fasta_id) == 4
+    assert len(load_bundle(files["manifest"], files["table"], files["fasta"]).by_fasta_id) == 4
     files["table"].write_text(files["table"].read_text() + "extra\n")
     with pytest.raises(SystemExit, match="MD5 differs"):
-        load_bundle(files["manifest"], files["table"])
+        load_bundle(files["manifest"], files["table"], files["fasta"])
+
+
+def test_bundle_of_another_fasta_is_rejected(files):
+    files["fasta"].write_text(">other\nMK\n")
+    with pytest.raises(SystemExit, match="not for the FASTA that was searched"):
+        load_bundle(files["manifest"], files["table"], files["fasta"])
 
 
 def test_samples_follow_injection_order(files):
@@ -84,7 +92,7 @@ def test_samples_follow_injection_order(files):
 
 
 def test_protein_tables(files):
-    bundle = load_bundle(files["manifest"], files["table"])
+    bundle = load_bundle(files["manifest"], files["table"], files["fasta"])
     samples = load_samples(files["meta"], files["exps"])
     prot = pd.read_csv(files["prot"], sep="\t")
     inten, lfq, counts = protein_tables(prot, samples, bundle)
@@ -99,7 +107,7 @@ def test_protein_tables(files):
 
 
 def test_peptide_table(files):
-    bundle = load_bundle(files["manifest"], files["table"])
+    bundle = load_bundle(files["manifest"], files["table"], files["fasta"])
     samples = load_samples(files["meta"], files["exps"])
     pep, counts = peptide_table(pd.read_csv(files["pep"], sep="\t"), samples, bundle)
     assert counts["contaminants"] == 1 and len(pep) == 2
@@ -118,7 +126,8 @@ def test_versions_and_settings(files):
 def test_cli_writes_all_outputs(files):
     out = files["tmp"] / "out"
     rc = cli.main(["--protein", str(files["prot"]), "--peptide", str(files["pep"]), "--experiments",
-                   str(files["exps"]), "--metadata", str(files["meta"]), "--bundle-manifest", str(files["manifest"]),
+                   str(files["exps"]), "--metadata", str(files["meta"]), "--fasta", str(files["fasta"]),
+                   "--bundle-manifest", str(files["manifest"]),
                    "--bundle-table", str(files["table"]), "--fragpipe-workflow", str(files["wf"]),
                    "--fragpipe-log", str(files["log"]), "--prefix", "t", "--out", str(out)])
     assert rc == 0
@@ -128,4 +137,4 @@ def test_cli_writes_all_outputs(files):
     man = json.loads((out / "t-run_manifest.json").read_text())
     assert man["counts"]["samples"] == 2 and man["fragpipe_settings"]["ionquant.normalization"] == "0"
     samples = pd.read_csv(out / "t-samples.txt", sep="\t")
-    assert samples["peptides_by_mbr_pct"].tolist() == [50.0, 0.0]
+    assert samples["peptides_by_mbr_pct"].tolist() == [50.0, 100.0]

@@ -63,10 +63,10 @@ def test_build_config_fills_template():
     assert set(cfg) == set(template)
 
 
-def test_build_config_without_overrides_drops_the_key():
-    template = json.loads(cc.TEMPLATE.read_text())
-    cfg = cc.build_config(template, raw_files=[], metadata="gs://m", sample_types=["Sample"], fasta="gs://f",
-                          bundle_manifest="gs://m.json", bundle_table="gs://t.tsv", package="gs://p.zip",
-                          workflow_name="LFQ-MBR", workflow_overrides=None, docker_repository="r",
-                          results_prefix="p", machine={"ncpu": 16, "ramGB": 64, "disk": 100})
-    assert "proteomics_fragpipe.fragpipe_workflow_overrides" not in cfg
+def test_select_types():
+    assert cc.select_types(None, {"Sample", "QC-PlateControl", "QC-Blank"}) == ["Sample", "QC-PlateControl"]
+    assert cc.select_types(None, {"Sample", "QC-Blank"}) == ["Sample"]  # a batch without plate controls
+    with pytest.raises(SystemExit, match="not present"):
+        cc.select_types("Sample,QC-PlateControl", {"Sample"})
+    with pytest.raises(SystemExit, match="no runs to process"):
+        cc.select_types(None, {"QC-Blank"})

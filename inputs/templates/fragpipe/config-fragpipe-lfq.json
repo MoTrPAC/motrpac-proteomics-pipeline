@@ -13,7 +13,7 @@
     "proteomics_fragpipe.fragpipe_ncpu": 16,
     "proteomics_fragpipe.fragpipe_ramGB": 64,
     "proteomics_fragpipe.fragpipe_disk": 200,
-    "proteomics_fragpipe.lfquant_docker": "docker-repository/lfquant:v0.1.0",
+    "proteomics_fragpipe.lfquant_docker": "docker-repository/lfquant:v0.1.1",
     "proteomics_fragpipe.lfquant_ncpu": 4,
     "proteomics_fragpipe.lfquant_ramGB": 16,
     "proteomics_fragpipe.lfquant_disk": 50,

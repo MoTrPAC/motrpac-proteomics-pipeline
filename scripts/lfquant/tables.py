@@ -90,7 +90,9 @@ def peptide_table(combined: pd.DataFrame, samples: list[dict], bundle: Bundle) -
                           index=kept.index)
     table = pd.concat([meta, values], axis=1)
     keep = values.notna().any(axis=1)
-    match = {s["sample_id"]: kept.loc[keep, f"{s['experiment']} Match Type"].astype(str) for s in samples}
+    # match types of the peptides quantified in each sample (a peptide can be identified with intensity 0)
+    match = {s["sample_id"]: kept.loc[values[s["sample_id"]].notna(), f"{s['experiment']} Match Type"].astype(str)
+             for s in samples}
     counts["quantified"] = int(keep.sum())
     table = table[keep].sort_values(["protein_id", "peptide_sequence"]).reset_index(drop=True)
     return table, {**counts, "match_types": match}

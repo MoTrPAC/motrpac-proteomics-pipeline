@@ -690,13 +690,13 @@ gs://<bucket>/<PHASE>/<TISSUE>/PROT_<ASSAY>/<BATCH>/
 `metadata_sample.txt` has one row per raw file, with at least the columns `raw_file` (`RAW/<run>.raw`), `sample_id`
 and `sample_type`. If it has an `injection_order` column, the result tables list the samples in run order. The script
 checks that the metadata file and `RAW/` list the same runs, and keeps the sample types given with `--sample-types`
-(default `Sample,QC-PlateControl`).
+(default: `Sample` and, if the batch has them, `QC-PlateControl`).
 
 You also need:
 - the protein FASTA, including contaminants (the pipeline adds the decoys);
 - its database bundle (`<name>.manifest.json` and `<name>.annotation.tsv`), built with `python -m plexquant.bundle`
   (see the [plexquant README](scripts/plexquant/README.md#database-bundles)). It gives the gene symbols and canonical
-  protein IDs and marks the contaminants;
+  protein IDs and marks the contaminants. The run stops if the bundle was made for another FASTA;
 - an overrides file for your instrument (see below), uploaded to GCS.
 
 ### Settings
@@ -739,8 +739,8 @@ hours on 16 CPUs; 64 CPUs cut that by a quarter, at about three times the cost.
 - `<prefix>-peptide-intensity.txt`: log2 peptide intensities.
 - `<prefix>-samples.txt`: one row per sample, with the numbers of proteins and peptides quantified and the share of
   peptides found by match-between-runs.
-- `<prefix>-run_manifest.json` and `PIPELINE-REPORT-<prefix>.md`: checksums of the inputs, tool versions, settings and
-  summary numbers.
+- `<prefix>-run_manifest.json` and `PIPELINE-REPORT-<prefix>.md`: checksums of FragPipe's tables, the sample
+  sheet, the FASTA and its bundle; tool versions; settings; and summary numbers.
 - `fragpipe_output.tar.gz`: FragPipe's own results, without the large intermediate search files.
 
 ## Troubleshooting

@@ -37,8 +37,13 @@ def md5(path: str | Path) -> str:
     return h.hexdigest()
 
 
-def load_bundle(manifest: str | Path, table: str | Path) -> Bundle:
+def load_bundle(manifest: str | Path, table: str | Path, fasta: str | Path) -> Bundle:
+    """Read the bundle; stop if its table was changed or if it was made for another FASTA than the one searched."""
     meta = json.loads(Path(manifest).read_text())
+    made_for = meta.get("fasta", {})
+    if md5(fasta) != made_for.get("md5"):
+        raise SystemExit(f"the bundle {meta.get('name', '')} was made for {made_for.get('file')} (MD5 {made_for.get('md5')}), "
+                         f"not for the FASTA that was searched, {Path(fasta).name} (MD5 {md5(fasta)})")
     expected = meta.get("annotation_table", {}).get("md5")
     if expected and md5(table) != expected:
         raise SystemExit(f"{table} does not match the bundle manifest (MD5 differs)")
@@ -50,7 +55,6 @@ def load_bundle(manifest: str | Path, table: str | Path) -> Bundle:
             raise SystemExit(f"bundle table lacks the column(s) {missing}")
         for r in reader:
             rows[r["fasta_id"]] = r
-    fasta = meta.get("fasta", {})
     return Bundle(name=meta.get("name", ""), database=meta.get("database", ""),
-                  organism=meta.get("organism_name", ""), fasta_file=fasta.get("file", ""),
-                  fasta_md5=fasta.get("md5", ""), by_fasta_id=rows)
+                  organism=meta.get("organism_name", ""), fasta_file=made_for.get("file", ""),
+                  fasta_md5=made_for["md5"], by_fasta_id=rows)

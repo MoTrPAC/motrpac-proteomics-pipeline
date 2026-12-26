@@ -20,6 +20,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--peptide", required=True, help="FragPipe combined_peptide.tsv")
     p.add_argument("--experiments", required=True, help="experiments.tsv written by run_fragpipe.sh")
     p.add_argument("--metadata", required=True, help="the site's MoTrPAC metadata_sample.txt")
+    p.add_argument("--fasta", required=True, help="the protein FASTA that was searched (without decoys)")
     p.add_argument("--bundle-manifest", required=True, help="database bundle manifest (JSON)")
     p.add_argument("--bundle-table", required=True, help="database bundle annotation table (TSV)")
     p.add_argument("--fragpipe-workflow", required=True, help="the workflow file FragPipe ran (fragpipe.workflow)")
@@ -39,7 +40,7 @@ def main(argv=None) -> int:
     a = parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    bundle = load_bundle(a.bundle_manifest, a.bundle_table)
+    bundle = load_bundle(a.bundle_manifest, a.bundle_table, a.fasta)
     samples = load_samples(a.metadata, a.experiments)
     prot_in = pd.read_csv(a.protein, sep="\t", low_memory=False)
     pep_in = pd.read_csv(a.peptide, sep="\t", low_memory=False)
@@ -55,8 +56,8 @@ def main(argv=None) -> int:
         write_table(summary, out / f"{a.prefix}-samples.txt"),
     ]
     inputs = {"combined_protein": a.protein, "combined_peptide": a.peptide, "experiments": a.experiments,
-              "metadata_sample": a.metadata, "bundle_manifest": a.bundle_manifest, "bundle_table": a.bundle_table,
-              "fragpipe_workflow": a.fragpipe_workflow}
+              "metadata_sample": a.metadata, "fasta_sequence_db": a.fasta, "bundle_manifest": a.bundle_manifest,
+              "bundle_table": a.bundle_table, "fragpipe_workflow": a.fragpipe_workflow}
     versions = tool_versions(Path(a.fragpipe_log).read_text(errors="replace"))
     settings = workflow_settings(Path(a.fragpipe_workflow).read_text(errors="replace"))
     man, rep = write_outputs(out, a.prefix, inputs, versions, settings, prot_counts, pep_counts, summary,

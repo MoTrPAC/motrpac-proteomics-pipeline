@@ -77,6 +77,7 @@ workflow proteomics_fragpipe {
             combined_peptide = fragpipe.combined_peptide,
             experiments = fragpipe.experiments,
             metadata_sample = metadata_sample,
+            fasta_sequence_db = fasta_sequence_db,
             db_bundle_manifest = db_bundle_manifest,
             db_bundle_table = db_bundle_table,
             fragpipe_workflow = fragpipe.workflow_used,
@@ -188,6 +189,7 @@ task lfquant {
         File combined_peptide
         File experiments
         File metadata_sample
+        File fasta_sequence_db
         File db_bundle_manifest
         File db_bundle_table
         File fragpipe_workflow
@@ -207,6 +209,7 @@ task lfquant {
             --peptide "~{combined_peptide}" \
             --experiments "~{experiments}" \
             --metadata "~{metadata_sample}" \
+            --fasta "~{fasta_sequence_db}" \
             --bundle-manifest "~{db_bundle_manifest}" \
             --bundle-table "~{db_bundle_table}" \
             --fragpipe-workflow "~{fragpipe_workflow}" \
@@ -233,6 +236,9 @@ task lfquant {
     }
 
     parameter_meta {
+        fasta_sequence_db: {
+            type: "sequence_db"
+        }
         db_bundle_manifest: {
             type: "parameter",
             label: "Database bundle manifest"

@@ -5,4 +5,4 @@ MoTrPAC metadata_sample.txt and the MoTrPAC database bundle, and writes protein 
 per sample, log2 intensities), a sample table, a run manifest and a pipeline report.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
