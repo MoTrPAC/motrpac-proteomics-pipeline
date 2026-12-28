@@ -61,10 +61,9 @@ Details of the MS-GF+ pipeline can be found in the [MSGF+ Pipeline Details](docs
 
 #### 3. FragPipe Pipeline (Label-Free)
 
-The **FragPipe pipeline** (`wdl/proteomics_fragpipe.wdl`) analyses label-free DDA data (Thermo .raw files) with
-[FragPipe](https://fragpipe.info/fragpipe/): MSFragger for identification and IonQuant for quantification with
-match-between-runs. FragPipe is free for academic use, but each user must download their own licensed copy. See
-[FragPipe Label-Free Pipeline](#fragpipe-label-free-pipeline).
+The **FragPipe pipeline** (`wdl/proteomics_fragpipe.wdl`) turns label-free DDA data (Thermo .raw files) into protein and
+peptide tables with [FragPipe](https://fragpipe.info/fragpipe/). Each user needs their own licensed copy of FragPipe,
+which is free for academic use. See [FragPipe Label-Free Pipeline](#fragpipe-label-free-pipeline).
 
 ### Supported Experiments
 
@@ -650,11 +649,21 @@ The pipeline diagram shows the complete workflow from raw Thermo files to final 
 
 ## FragPipe Label-Free Pipeline
 
-`wdl/proteomics_fragpipe.wdl` (v0.1.0) processes all raw files of a batch together on one machine. MSFragger searches
-the spectra, MSBooster and Percolator rescore the matches, Philosopher filters them at 1% FDR, and IonQuant quantifies
-peptides and proteins with match-between-runs and MaxLFQ. Unlike the MS-GF+ pipeline, the runs are not split across
-machines, because match-between-runs and MaxLFQ compare every run with the others. A second task, `lfquant`, writes
-the MoTrPAC protein and peptide tables.
+`wdl/proteomics_fragpipe.wdl` (v0.1.0) turns the raw files of one batch into protein and peptide tables. It has two
+tasks: `fragpipe` runs the FragPipe programs (steps 1 to 6), and `lfquant` writes the MoTrPAC tables (step 7).
+
+| Step | Program | What it does |
+|------|---------|--------------|
+| 1. Decoy database | Philosopher | Adds a reversed copy of every protein to the FASTA. Matches to these false sequences (decoys) show how many of the other matches are wrong. |
+| 2. Search | MSFragger | Compares each MS2 spectrum with the peptides expected from the FASTA and reports the best matches. |
+| 3. Rescoring | MSBooster and Percolator | MSBooster predicts the retention time and spectrum of each matched peptide. Percolator uses the agreement with the measured data to separate right from wrong matches. |
+| 4. Protein inference | ProteinProphet | Assigns the peptides to proteins. Proteins that the peptides cannot tell apart form one protein group. |
+| 5. Filtering | Philosopher | Keeps spectrum matches, peptides and proteins at a 1% false discovery rate. |
+| 6. Quantification | IonQuant | Measures the MS1 signal of each peptide in each run. Match-between-runs then looks for the signal of peptides that were identified in other runs but not in this one. Finally, it calculates two protein values, Intensity and MaxLFQ. |
+| 7. MoTrPAC tables | lfquant | Names the columns by `sample_id`, adds gene symbols and protein IDs, removes contaminants, converts to log2 and writes the report. |
+
+All raw files are processed together on one machine, because protein inference, match-between-runs and MaxLFQ use every
+run at once.
 
 ### FragPipe licence
 
@@ -675,7 +684,8 @@ To get it ready:
 
 Do not share your zip or put it in a Docker image or a shared bucket. The licence does not cover commercial use or work
 done for companies, including fee-for-service analyses, and it ends when you leave the institution where you accepted
-it. Publications must cite the FragPipe papers; FragPipe lists them at the end of its log (`fragpipe_log.txt`).
+it. Publications must cite the FragPipe papers; FragPipe lists them at the end of its log (`log_*.txt` in
+`fragpipe_output.tar.gz`).
 
 ### Inputs
 
@@ -734,14 +744,50 @@ hours on 16 CPUs; 64 CPUs cut that by a quarter, at about three times the cost.
 
 ### Outputs
 
-- `<prefix>-protein-intensity.txt` and `<prefix>-protein-maxlfq.txt`: log2 protein intensities (FragPipe's Intensity
-  and MaxLFQ Intensity), one column per `sample_id`. Decoys and contaminants are removed; missing values are `NA`.
-- `<prefix>-peptide-intensity.txt`: log2 peptide intensities.
-- `<prefix>-samples.txt`: one row per sample, with the numbers of proteins and peptides quantified and the share of
-  peptides found by match-between-runs.
-- `<prefix>-run_manifest.json` and `PIPELINE-REPORT-<prefix>.md`: checksums of FragPipe's tables, the sample
-  sheet, the FASTA and its bundle; tool versions; settings; and summary numbers.
-- `fragpipe_output.tar.gz`: FragPipe's own results, without the large intermediate search files.
+The three intensity tables are tab-separated, with one column per `sample_id`, in injection order if the metadata has
+it. Values are log2 and are not normalised between samples. `NA` means not quantified; no values are imputed.
+
+**`<prefix>-protein-maxlfq.txt`**: MaxLFQ intensity, one row per protein group. Use it to compare the same protein between
+samples. For each pair of samples, IonQuant takes the ratio of the peptides found in both, and then finds the protein
+values that best fit all the ratios. A peptide that is missing in some samples affects these values less than it
+affects a sum.
+
+**`<prefix>-protein-intensity.txt`**: summed intensity, one row per protein group. It is the total signal of the group's
+peptides in each sample. Use it for the total signal of a sample or the approximate share of each protein in it. It is
+less suited to comparing samples, because the sum drops when a peptide is not detected. It can have a few more
+proteins than the MaxLFQ table, mostly proteins with a single peptide.
+
+Both protein tables start with these columns:
+
+| Column | Content |
+|--------|---------|
+| `protein_id` | Canonical protein ID, from the database bundle |
+| `gene_symbol`, `entrez_id`, `organism_name` | Annotation from the bundle |
+| `fasta_id` | ID of the group's lead protein, as written in the FASTA |
+| `indistinguishable_protein_ids` | Other proteins of the group, supported by the same peptides |
+| `protein_probability` | ProteinProphet's probability that the protein is present |
+| `total_peptides` | Number of peptides that support the group, over all samples |
+
+**`<prefix>-peptide-intensity.txt`**: intensity of each peptide sequence, one row per peptide. Use it to see which peptides
+support a protein, or to calculate protein values in another way. `unique_to_protein` is `TRUE` if the peptide is in
+only one FASTA entry (isoforms count as separate entries); `other_protein_ids` lists the other proteins that contain it.
+
+**`<prefix>-samples.txt`**: one row per sample, with the columns of `metadata_sample.txt`, the numbers of proteins and
+peptides quantified, the percentage of peptides found by match-between-runs, and the median and total protein
+intensity. Use it to find samples that failed or differ from the rest.
+
+**`PIPELINE-REPORT-<prefix>.md`**: a short summary to read first. It has the software versions, the numbers of proteins and
+peptides, the missing values, the correlation between samples, the variation of the plate controls and one line per
+sample.
+
+**`<prefix>-run_manifest.json`**: the record needed to check or repeat the run. It has the software versions, the main
+FragPipe settings, the summary numbers and the checksums of `lfquant`'s input and output files.
+
+**`fragpipe_output.tar.gz`**: FragPipe's own results, logs and settings, without the large intermediate search files. Use
+it for what the tables above leave out, such as modified peptides or contaminants.
+
+Contaminants are removed from the protein and peptide tables. A human protein that is also in the FASTA's contaminant
+list is removed as a contaminant; albumin and many keratins usually are.
 
 ## Troubleshooting
 

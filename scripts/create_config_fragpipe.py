@@ -14,8 +14,8 @@ and sample_type (Sample, QC-PlateControl, QC-ExternalStandard, QC-Blank, ...). T
   2. keeps the runs whose sample_type is in --sample-types (default: Sample and, if the
      batch has them, QC-PlateControl);
   3. fills inputs/templates/fragpipe/config-fragpipe-lfq.json with those raw files, the metadata file, the
-     FASTA, the database bundle, the licensed FragPipe package, the FragPipe workflow name and the
-     overrides file, and sizes the machine from the number and total size of the raw files.
+     FASTA, the database bundle, the licensed FragPipe package and the overrides file, and sizes the
+     machine from the number and total size of the raw files.
 
 The workflow reads metadata_sample.txt itself, so no extra sample sheet is written.
 Usage: python scripts/create_config_fragpipe.py --help   (needs google-cloud-storage and GCP credentials)
@@ -92,9 +92,8 @@ def size_machine(n_files: int, total_bytes: int) -> dict:
     return {"ncpu": cpu, "ramGB": cpu * 4, "disk": int(math.ceil(3 * total_bytes / 1e9)) + 50}
 
 
-def build_config(template: dict, *, raw_files: list[str], metadata: str, sample_types: list[str], fasta: str,
-                 bundle_manifest: str, bundle_table: str, package: str, workflow_name: str,
-                 workflow_overrides: str, docker_repository: str,
+def build_config(template: dict, *, raw_files: list[str], metadata: str, fasta: str, bundle_manifest: str,
+                 bundle_table: str, package: str, workflow_overrides: str, docker_repository: str,
                  results_prefix: str, machine: dict) -> dict:
     cfg = {}
     for key, value in template.items():
@@ -104,12 +103,10 @@ def build_config(template: dict, *, raw_files: list[str], metadata: str, sample_
     cfg.update({
         f"{WF}.raw_file": raw_files,
         f"{WF}.metadata_sample": metadata,
-        f"{WF}.sample_types": ",".join(sample_types),
         f"{WF}.fasta_sequence_db": fasta,
         f"{WF}.db_bundle_manifest": bundle_manifest,
         f"{WF}.db_bundle_table": bundle_table,
         f"{WF}.fragpipe_package": package,
-        f"{WF}.fragpipe_workflow_name": workflow_name,
         f"{WF}.fragpipe_workflow_overrides": workflow_overrides,
         f"{WF}.results_prefix": results_prefix,
         f"{WF}.fragpipe_ncpu": machine["ncpu"],
@@ -128,11 +125,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--bundle-table", required=True, help="gs:// path of the database bundle annotation table (TSV)")
     p.add_argument("--fragpipe-package", required=True,
                    help="gs:// path of your licensed FragPipe Linux zip (FragPipe 25.0 or later)")
-    p.add_argument("--workflow-name", default="LFQ-MBR",
-                   help="built-in FragPipe workflow to run (default: %(default)s)")
     p.add_argument("--workflow-overrides", required=True,
-                   help="gs:// path of a file of key=value FragPipe settings that replace the workflow's, e.g. "
-                        "parameters/fragpipe/lfq-mbr_iontrap-ms2.overrides for ion-trap MS2 data")
+                   help="gs:// path of the overrides file for your instrument (a copy of one of those in "
+                        "parameters/fragpipe/)")
     p.add_argument("--docker-repository", required=True,
                    help="registry with the pipeline images, e.g. us-docker.pkg.dev/your-project/your-repo")
     p.add_argument("--results-prefix", required=True, help="prefix of the result file names")
@@ -166,10 +161,9 @@ def main(argv: list[str] | None = None) -> None:
     machine = size_machine(len(keep), total)
 
     template = json.loads(TEMPLATE.read_text())
-    cfg = build_config(template, raw_files=raw_files, metadata=f"gs://{bucket}/{metas[0].name}", sample_types=types,
+    cfg = build_config(template, raw_files=raw_files, metadata=f"gs://{bucket}/{metas[0].name}",
                        fasta=args.fasta, bundle_manifest=args.bundle_manifest, bundle_table=args.bundle_table,
-                       package=args.fragpipe_package, workflow_name=args.workflow_name,
-                       workflow_overrides=args.workflow_overrides,
+                       package=args.fragpipe_package, workflow_overrides=args.workflow_overrides,
                        docker_repository=args.docker_repository, results_prefix=args.results_prefix,
                        machine=machine)
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)

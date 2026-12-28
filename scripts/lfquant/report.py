@@ -13,7 +13,7 @@ import pandas as pd
 from . import __version__
 from .bundle import md5
 
-# FragPipe settings shown in the report and kept in the manifest
+# FragPipe settings kept in the run manifest
 SETTINGS = [
     "msfragger.precursor_mass_lower", "msfragger.precursor_mass_upper", "msfragger.precursor_mass_units",
     "msfragger.fragment_mass_tolerance", "msfragger.fragment_mass_units", "msfragger.deisotope",
@@ -90,7 +90,7 @@ def write_outputs(out: Path, prefix: str, inputs: dict, versions: dict, settings
         "fragpipe_settings": settings,
         "counts": {
             "samples": len(ids),
-            "protein_groups": {k: v for k, v in prot_counts.items()},
+            "protein_groups": prot_counts,
             "peptides": {k: v for k, v in pep_counts.items() if k != "match_types"},
             "protein_missing_values_pct": missing_pct,
             "proteins_quantified_in_all_samples": complete,
@@ -120,7 +120,7 @@ def write_outputs(out: Path, prefix: str, inputs: dict, versions: dict, settings
         "## Results",
         "",
         f"- Protein groups reported by FragPipe: {prot_counts['rows']}; contaminants left out: "
-        f"{prot_counts['contaminants']}; decoys left out: {prot_counts['decoys']}.",
+        f"{prot_counts['contaminants']}.",
         f"- Protein groups in the tables (quantified in at least one sample): "
         f"{prot_counts['quantified']['intensity']} (intensity), {prot_counts['quantified']['maxlfq']} (MaxLFQ).",
         f"- Protein groups quantified in every sample: {complete}. Missing values in the protein intensity "
@@ -128,9 +128,6 @@ def write_outputs(out: Path, prefix: str, inputs: dict, versions: dict, settings
         f"- Peptides in the table: {pep_counts['quantified']} (contaminant peptides left out: "
         f"{pep_counts['contaminants']}).",
     ]
-    if prot_counts.get("not_in_bundle"):
-        lines.append(f"- Protein groups whose lead protein is not in the database bundle (IDs kept as FragPipe "
-                     f"wrote them): {prot_counts['not_in_bundle']}.")
     if corr:
         lines.append(f"- Pearson correlation of log2 protein intensities between samples: median {corr['median']}, "
                      f"lowest {corr['min']}.")
@@ -153,12 +150,8 @@ def write_outputs(out: Path, prefix: str, inputs: dict, versions: dict, settings
         lines.append(f"| {sid} | {r.get('sample_type', '')} | {r.get('injection_order', '')} | "
                      f"{r['proteins_quantified']} | {r['peptides_quantified']} | {r['peptides_by_mbr_pct']} | "
                      f"{r['protein_median_log2_intensity']} |")
-    lines += ["", "## FragPipe settings", "", "| Setting | Value |", "|---|---|"]
-    lines += [f"| {k} | {v} |" for k, v in settings.items()]
-    lines += ["", "## Files", "", "| File | MD5 |", "|---|---|"]
-    lines += [f"| input: {v['file']} | {v['md5']} |" for v in manifest["inputs"].values()]
-    lines += [f"| output: {o['file']} | {o['md5']} |" for o in manifest["outputs"]]
-    lines += ["", "Please cite MSFragger, IonQuant and FragPipe (University of Michigan) in publications that use "
+    lines += ["", f"FragPipe settings and file checksums are in {man_path.name}.", "",
+              "Please cite MSFragger, IonQuant and FragPipe (University of Michigan) in publications that use "
               "these results; see https://fragpipe.nesvilab.org/ for the references.", ""]
     rep_path = out / f"PIPELINE-REPORT-{prefix}.md"
     rep_path.write_text("\n".join(lines))

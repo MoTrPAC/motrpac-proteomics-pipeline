@@ -6,8 +6,8 @@ FragPipe writes one column per experiment and quantity, named "<experiment> Inte
 
 The MoTrPAC tables have one row per protein group (or peptide) and one column per sample, named by sample_id
 (for MoTrPAC samples, the vial label) and ordered by injection order. Values are log2 intensities; samples
-in which the protein (or peptide) was not quantified are NA. Decoys and contaminants (the bundle's
-is_contaminant, or FragPipe's contam_ prefix) are left out of the tables and counted in the report.
+in which the protein (or peptide) was not quantified are NA. Contaminants (is_contaminant in the bundle) are
+left out of the tables and counted in the report; FragPipe has already left out the decoys.
 """
 
 from __future__ import annotations
@@ -20,17 +20,14 @@ from .bundle import Bundle
 ANNOT = ["protein_id", "gene_symbol", "entrez_id", "organism_name"]
 
 
-def is_contaminant(fasta_id: str, bundle: Bundle) -> bool:
-    if fasta_id.startswith("contam_"):
-        return True
-    return str(bundle.annotate(fasta_id).get("is_contaminant", "FALSE")).upper() == "TRUE"
-
-
 def annotation(fasta_id: str, bundle: Bundle) -> dict:
     a = bundle.annotate(fasta_id)
-    if not a:
-        return {"protein_id": fasta_id, "gene_symbol": "NA", "entrez_id": "NA", "organism_name": "NA"}
-    return {k: (a.get(k) or "NA") for k in ANNOT}
+    return {k: (a[k] or "NA") for k in ANNOT}
+
+
+def other_ids(cell: str, bundle: Bundle) -> str:
+    """The protein IDs of a comma-separated list of FASTA IDs, separated by ";" (NA if there are none)."""
+    return ";".join(bundle.annotate(x.strip())["protein_id"] for x in cell.split(",") if x.strip()) or "NA"
 
 
 def log2_or_na(values: pd.Series) -> pd.Series:
@@ -44,25 +41,19 @@ def check_experiments(table: pd.DataFrame, samples: list[dict], kinds: list[str]
         raise SystemExit(f"{what} lacks the column(s) {missing[:4]}")
 
 
-def split_contaminants(table: pd.DataFrame, id_col: str, bundle: Bundle) -> tuple[pd.DataFrame, dict]:
-    ids = table[id_col].astype(str)
-    decoy = ids.str.startswith("rev_")
-    contam = ids.map(lambda x: is_contaminant(x, bundle)) & ~decoy
-    counts = {"rows": int(len(table)), "decoys": int(decoy.sum()), "contaminants": int(contam.sum())}
-    return table[~decoy & ~contam].copy(), counts
+def drop_contaminants(table: pd.DataFrame, bundle: Bundle) -> tuple[pd.DataFrame, dict]:
+    contam = table["Protein"].map(lambda x: bundle.annotate(x)["is_contaminant"].upper() == "TRUE")
+    return table[~contam].copy(), {"rows": int(len(table)), "contaminants": int(contam.sum())}
 
 
 def protein_tables(combined: pd.DataFrame, samples: list[dict], bundle: Bundle) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """Return the intensity and MaxLFQ protein tables and the counts for the report."""
     check_experiments(combined, samples, ["Intensity", "MaxLFQ Intensity"], "combined_protein.tsv")
-    kept, counts = split_contaminants(combined, "Protein", bundle)
-    unmatched = [p for p in kept["Protein"] if not bundle.annotate(p)]
-    counts["not_in_bundle"] = len(unmatched)
+    kept, counts = drop_contaminants(combined, bundle)
     meta = pd.DataFrame([annotation(p, bundle) for p in kept["Protein"]], index=kept.index)
-    indist = kept["Indistinguishable Proteins"].fillna("").astype(str)
     meta["fasta_id"] = kept["Protein"]
-    meta["indistinguishable_protein_ids"] = indist.map(
-        lambda s: ";".join(annotation(x.strip(), bundle)["protein_id"] for x in s.split(",") if x.strip()) or "NA")
+    meta["indistinguishable_protein_ids"] = [
+        other_ids(s, bundle) for s in kept["Indistinguishable Proteins"].fillna("").astype(str)]
     meta["protein_probability"] = kept["Protein Probability"]
     meta["total_peptides"] = kept["Combined Total Peptides"]
     out = {}
@@ -78,14 +69,13 @@ def protein_tables(combined: pd.DataFrame, samples: list[dict], bundle: Bundle) 
 
 def peptide_table(combined: pd.DataFrame, samples: list[dict], bundle: Bundle) -> tuple[pd.DataFrame, dict]:
     check_experiments(combined, samples, ["Intensity", "Match Type"], "combined_peptide.tsv")
-    kept, counts = split_contaminants(combined, "Protein", bundle)
+    kept, counts = drop_contaminants(combined, bundle)
     meta = pd.DataFrame([annotation(p, bundle) for p in kept["Protein"]], index=kept.index)[["protein_id", "gene_symbol"]]
     meta.insert(0, "peptide_sequence", kept["Peptide Sequence"])
     meta["fasta_id"] = kept["Protein"]
     mapped = kept["Mapped Proteins"].fillna("").astype(str)
     meta["unique_to_protein"] = np.where(mapped.str.strip() == "", "TRUE", "FALSE")
-    meta["other_protein_ids"] = mapped.map(
-        lambda s: ";".join(annotation(x.strip(), bundle)["protein_id"] for x in s.split(",") if x.strip()) or "NA")
+    meta["other_protein_ids"] = [other_ids(s, bundle) for s in mapped]
     values = pd.DataFrame({s["sample_id"]: log2_or_na(kept[f"{s['experiment']} Intensity"]) for s in samples},
                           index=kept.index)
     table = pd.concat([meta, values], axis=1)

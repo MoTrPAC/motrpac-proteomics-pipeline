@@ -4,9 +4,7 @@ version 1.0
 # quantification with match-between-runs (task fragpipe), then MoTrPAC protein and peptide tables, a run
 # manifest and a report (task lfquant).
 #
-# FragPipe's proprietary tools (MSFragger, IonQuant, ...) are licensed to each user (University of Michigan
-# Academic License) and are not in any pipeline image: fragpipe_package is the user's own licensed FragPipe
-# Linux zip (25.0 or later), unpacked when the task runs.
+# FragPipe is not in the pipeline images: each user gives their own licensed FragPipe zip (see the README).
 
 workflow proteomics_fragpipe {
     meta {
@@ -26,20 +24,18 @@ workflow proteomics_fragpipe {
     }
 
     input {
-        # Runs and their sample sheet (the site's MoTrPAC metadata_sample.txt)
+        # Raw files to process and the batch's sample sheet (the site's MoTrPAC metadata_sample.txt)
         Array[File] raw_file
         File metadata_sample
-        String sample_types = "Sample,QC-PlateControl"
 
         # Protein database: FASTA (targets and contaminants, no decoys) and its MoTrPAC database bundle
         File fasta_sequence_db
         File db_bundle_manifest
         File db_bundle_table
 
-        # FragPipe: the user's licensed package, a built-in workflow and optional setting overrides
+        # FragPipe: the user's licensed zip (25.0 or later) and the settings that replace those of its LFQ-MBR workflow
         File fragpipe_package
-        String fragpipe_workflow_name = "LFQ-MBR"
-        File? fragpipe_workflow_overrides
+        File fragpipe_workflow_overrides
 
         String results_prefix
 
@@ -59,10 +55,8 @@ workflow proteomics_fragpipe {
         input:
             raw_file = raw_file,
             metadata_sample = metadata_sample,
-            sample_types = sample_types,
             fasta_sequence_db = fasta_sequence_db,
             fragpipe_package = fragpipe_package,
-            workflow_name = fragpipe_workflow_name,
             workflow_overrides = fragpipe_workflow_overrides,
             docker = fragpipe_docker,
             ncpu = fragpipe_ncpu,
@@ -105,11 +99,9 @@ task fragpipe {
     input {
         Array[File] raw_file
         File metadata_sample
-        String sample_types
         File fasta_sequence_db
         File fragpipe_package
-        String workflow_name
-        File? workflow_overrides
+        File workflow_overrides
         String docker
         Int ncpu
         Int ramGB
@@ -124,11 +116,9 @@ task fragpipe {
         set -euo pipefail
         bash /app/run_fragpipe.sh \
             --package "~{fragpipe_package}" \
-            --workflow-name "~{workflow_name}" \
-            ~{if defined(workflow_overrides) then "--overrides \"" + select_first([workflow_overrides]) + "\"" else ""} \
+            --overrides "~{workflow_overrides}" \
             --fasta "~{fasta_sequence_db}" \
             --metadata "~{metadata_sample}" \
-            --sample-types "~{sample_types}" \
             --raw-list "~{write_lines(raw_file)}" \
             --threads ~{ncpu} \
             --ram ~{fragpipe_ram} \
@@ -145,10 +135,8 @@ task fragpipe {
     output {
         File combined_protein = "fragpipe_output/combined_protein.tsv"
         File combined_peptide = "fragpipe_output/combined_peptide.tsv"
-        File combined_ion = "fragpipe_output/combined_ion.tsv"
         File experiments = "fragpipe_output/experiments.tsv"
         File workflow_used = "fragpipe_output/fragpipe.workflow"
-        File manifest_used = "fragpipe_output/fragpipe.manifest"
         File fragpipe_log = "fragpipe_log.txt"
         File fragpipe_output_tar = "fragpipe_output.tar.gz"
     }

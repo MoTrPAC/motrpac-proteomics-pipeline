@@ -1,19 +1,16 @@
 # Runtime image for the FragPipe task of wdl/proteomics_fragpipe.wdl.
 #
-# It holds only what FragPipe 25.0+ needs to run on Linux (Java 17+, glibc 2.28+ and a few system libraries).
-# It does NOT contain FragPipe: MSFragger, IonQuant and the other proprietary components are licensed per
-# user (University of Michigan Academic License) and may not be redistributed, so the workflow receives the
-# user's own licensed FragPipe Linux zip as an input (fragpipe_package) and unpacks it at run time.
-#
-# The image also holds the pipeline's run script, /app/run_fragpipe.sh (scripts/fragpipe/run_fragpipe.sh).
+# It holds what FragPipe 25.0+ needs to run on Linux (Java 17+, glibc 2.28+ and a few system libraries) and the
+# pipeline's run script, scripts/fragpipe/run_fragpipe.sh. It does NOT contain FragPipe, whose licence does not
+# allow it: each user gives their own licensed zip when the pipeline runs (see the README).
 #
 # Build from the repository root (amd64, as on Google Cloud):
-#   docker build --platform linux/amd64 -f dockerfiles/Dockerfile.fragpipe -t fragpipe-base:v0.1.0 .
+#   docker build --platform linux/amd64 -f dockerfiles/Dockerfile.fragpipe -t fragpipe-base:v0.1.1 .
 FROM eclipse-temurin:17-jre-noble
 
 LABEL org.opencontainers.image.title="fragpipe-base" \
       org.opencontainers.image.description="Runtime for FragPipe 25.0+ (FragPipe itself is supplied at run time)" \
-      org.opencontainers.image.version="v0.1.0" \
+      org.opencontainers.image.version="v0.1.1" \
       org.opencontainers.image.authors="David JM (biodavidjm)"
 
 # unzip: unpack the FragPipe package; procps: FragPipe checks running processes; libicu74: needed by the

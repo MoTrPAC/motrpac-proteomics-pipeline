@@ -51,9 +51,8 @@ def test_size_machine_scales_with_files_and_bytes():
 def test_build_config_fills_template():
     template = json.loads(cc.TEMPLATE.read_text())
     cfg = cc.build_config(template, raw_files=["gs://b/x/RAW/a.raw"], metadata="gs://b/x/m_metadata_sample.txt",
-                          sample_types=["Sample"], fasta="gs://f.fasta", bundle_manifest="gs://m.json",
-                          bundle_table="gs://t.tsv", package="gs://p.zip", workflow_name="LFQ-MBR",
-                          workflow_overrides="gs://o.overrides",
+                          fasta="gs://f.fasta", bundle_manifest="gs://m.json", bundle_table="gs://t.tsv",
+                          package="gs://p.zip", workflow_overrides="gs://o.overrides",
                           docker_repository="us-docker.pkg.dev/proj/repo/", results_prefix="pilot",
                           machine={"ncpu": 16, "ramGB": 64, "disk": 168})
     assert cfg["proteomics_fragpipe.raw_file"] == ["gs://b/x/RAW/a.raw"]

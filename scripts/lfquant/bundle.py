@@ -26,7 +26,9 @@ class Bundle:
     by_fasta_id: dict[str, dict]
 
     def annotate(self, fasta_id: str) -> dict:
-        return self.by_fasta_id.get(fasta_id, {})
+        if fasta_id not in self.by_fasta_id:
+            raise SystemExit(f"protein {fasta_id} of the FragPipe results is not in the bundle {self.name}")
+        return self.by_fasta_id[fasta_id]
 
 
 def md5(path: str | Path) -> str:

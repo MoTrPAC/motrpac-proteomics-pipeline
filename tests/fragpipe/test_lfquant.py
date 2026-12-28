@@ -38,20 +38,17 @@ def files(tmp_path):
                     "RAW/a.raw\tQCpool.1\tQC-PlateControl\t1\n"
                     "RAW/c.raw\tBlank.1\tQC-Blank\t3\n")
     exps = tmp_path / "experiments.tsv"
-    exps.write_text("raw_file\tsample_id\tsample_type\texperiment\n"
-                    "b.raw\t90000000001\tSample\t90000000001\n"
-                    "a.raw\tQCpool.1\tQC-PlateControl\tQCpool_1\n")
+    exps.write_text("raw_file\texperiment\nb.raw\t90000000001\na.raw\tQCpool_1\n")
     prot = tmp_path / "combined_protein.tsv"
     pd.DataFrame({
-        "Protein": ["sp|P02768|ALBU_HUMAN", "sp|P01024|CO3_HUMAN", "Contaminant_P00761", "contam_sp|P00000|X",
-                    "sp|Q99999|NEW_HUMAN"],
-        "Protein Probability": [1.0, 0.99, 1.0, 1.0, 0.95],
-        "Combined Total Peptides": [40, 30, 5, 2, 1],
-        "90000000001 Intensity": [1024.0, 0.0, 50.0, 10.0, 8.0],
-        "QCpool_1 Intensity": [2048.0, 256.0, 60.0, 20.0, 0.0],
-        "90000000001 MaxLFQ Intensity": [1000.0, 0.0, 0.0, 0.0, 0.0],
-        "QCpool_1 MaxLFQ Intensity": [2000.0, 250.0, 0.0, 0.0, 0.0],
-        "Indistinguishable Proteins": ["sp|P02768-2|ALBU_HUMAN", None, None, None, None],
+        "Protein": ["sp|P02768|ALBU_HUMAN", "sp|P01024|CO3_HUMAN", "Contaminant_P00761"],
+        "Protein Probability": [1.0, 0.99, 1.0],
+        "Combined Total Peptides": [40, 30, 5],
+        "90000000001 Intensity": [1024.0, 0.0, 50.0],
+        "QCpool_1 Intensity": [2048.0, 256.0, 60.0],
+        "90000000001 MaxLFQ Intensity": [1000.0, 0.0, 0.0],
+        "QCpool_1 MaxLFQ Intensity": [2000.0, 0.0, 0.0],
+        "Indistinguishable Proteins": ["sp|P02768-2|ALBU_HUMAN", None, None],
     }).to_csv(prot, sep="\t", index=False)
     pep = tmp_path / "combined_peptide.tsv"
     pd.DataFrame({
@@ -96,14 +93,16 @@ def test_protein_tables(files):
     samples = load_samples(files["meta"], files["exps"])
     prot = pd.read_csv(files["prot"], sep="\t")
     inten, lfq, counts = protein_tables(prot, samples, bundle)
-    assert counts["contaminants"] == 2 and counts["decoys"] == 0 and counts["not_in_bundle"] == 1
+    assert counts == {"rows": 3, "contaminants": 1, "quantified": {"intensity": 2, "maxlfq": 1}}
     assert list(inten.columns[-2:]) == ["QCpool.1", "90000000001"]
     alb = inten.set_index("protein_id").loc["P02768"]
     assert alb["gene_symbol"] == "ALB" and alb["indistinguishable_protein_ids"] == "P02768-2"
     assert alb["90000000001"] == pytest.approx(10.0) and alb["QCpool.1"] == pytest.approx(11.0)
     assert np.isnan(inten.set_index("protein_id").loc["P01024", "90000000001"])
-    assert "sp|Q99999|NEW_HUMAN" in set(inten["protein_id"])  # not in the bundle: FragPipe's ID is kept
-    assert len(lfq) == 2  # only proteins with a MaxLFQ value in some sample
+    assert list(lfq["protein_id"]) == ["P02768"]  # only proteins with a MaxLFQ value in some sample
+    prot.loc[1, "Protein"] = "sp|Q99999|NEW_HUMAN"
+    with pytest.raises(SystemExit, match="is not in the bundle"):
+        protein_tables(prot, samples, bundle)
 
 
 def test_peptide_table(files):
