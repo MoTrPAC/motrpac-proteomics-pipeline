@@ -1,0 +1,16 @@
+# Changes to FragPipe's LFQ-MBR workflow for MS2 spectra read in the ion trap (low resolution).
+# One setting per line, key=value. Settings not listed here keep FragPipe's value.
+
+# Fragment tolerance 0.5 Da, the usual tolerance for ion-trap MS2; FragPipe's 20 ppm is meant for Orbitrap MS2.
+msfragger.fragment_mass_tolerance=0.5
+msfragger.fragment_mass_units=0
+
+# Deisotoping needs resolved isotope peaks, which low-resolution MS2 spectra do not have.
+msfragger.deisotope=0
+
+# Mass calibration only. FragPipe's value (2) also tunes the fragment tolerance, which is fixed here.
+msfragger.calibrate_mass=1
+
+# Do not normalize the intensities. FragPipe's value (1) rescales the runs to the same overall intensity, which hides
+# real differences in total signal between samples. Normalization is left to the analysis.
+ionquant.normalization=0

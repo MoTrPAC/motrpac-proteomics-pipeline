@@ -1,0 +1,6 @@
+# Changes to FragPipe's LFQ-MBR workflow for MS2 spectra read in the Orbitrap (high resolution).
+# One setting per line, key=value. Settings not listed here keep FragPipe's value.
+
+# Do not normalize the intensities. FragPipe's value (1) rescales the runs to the same overall intensity, which hides
+# real differences in total signal between samples. Normalization is left to the analysis.
+ionquant.normalization=0

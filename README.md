@@ -18,6 +18,7 @@
 - [Monitoring and Job Management](#monitoring-and-job-management)
 - [WDL Workflow Structure](#wdl-workflow-structure)
 - [Pipeline Details](#pipeline-details)
+- [FragPipe Label-Free Pipeline](#fragpipe-label-free-pipeline)
 - [Troubleshooting](#troubleshooting)
 - [Utilities and Helper Scripts](#utilities-and-helper-scripts)
 - [Citations and References](#citations-and-references)
@@ -31,7 +32,7 @@ This mass-spectrometry based-proteomics data analysis pipeline uses the programm
 
 ### Supported Software Pipelines
 
-Two different software/pipelines are currently supported for peptide identification and quantification:
+Three different software/pipelines are currently supported for peptide identification and quantification:
 
 #### 1. MS-GF+ Pipeline (Recommended)
 
@@ -59,6 +60,12 @@ Details of the MS-GF+ pipeline can be found in the [MSGF+ Pipeline Details](docs
 - Users must download MaxQuant and accept terms on their local computer
 - Generate configuration file locally
 - Configuration file is used to run MaxQuant on the cloud for improved performance
+
+#### 3. FragPipe Pipeline (Label-Free)
+
+The **FragPipe pipeline** (`wdl/proteomics_fragpipe.wdl`) turns label-free DDA data (Thermo .raw files) into protein and
+peptide tables with [FragPipe](https://fragpipe.info/fragpipe/). Each user needs their own licensed copy of FragPipe,
+which is free for academic use. See [FragPipe Label-Free Pipeline](#fragpipe-label-free-pipeline).
 
 ### Supported Experiments
 
@@ -661,6 +668,148 @@ Please see the [MSGF+ Pipeline Details](docs/readme_msgfplus-details.md).
 ![MSGFPLUS Schema](schemas/schema_msgfplus.png)
 
 The pipeline diagram shows the complete workflow from raw Thermo files to final quantification tables.
+
+## FragPipe Label-Free Pipeline
+
+`wdl/proteomics_fragpipe.wdl` (v0.1.0) turns the raw files of one batch into protein and peptide tables. It has two
+tasks: `fragpipe` runs the FragPipe programs (steps 1 to 6), and `lfquant` writes the MoTrPAC tables (step 7).
+
+| Step | Program | What it does |
+|------|---------|--------------|
+| 1. Decoy database | Philosopher | Adds a reversed copy of every protein to the FASTA. Matches to these false sequences (decoys) show how many of the other matches are wrong. |
+| 2. Search | MSFragger | Compares each MS2 spectrum with the peptides expected from the FASTA and reports the best matches. |
+| 3. Rescoring | MSBooster and Percolator | MSBooster predicts the retention time and spectrum of each matched peptide. Percolator uses the agreement with the measured data to separate right from wrong matches. |
+| 4. Protein inference | ProteinProphet | Assigns the peptides to proteins. Proteins that the peptides cannot tell apart form one protein group. |
+| 5. Filtering | Philosopher | Keeps spectrum matches, peptides and proteins at a 1% false discovery rate. |
+| 6. Quantification | IonQuant | Measures the MS1 signal of each peptide in each run. Match-between-runs then looks for the signal of peptides that were identified in other runs but not in this one. Finally, it calculates two protein values, Intensity and MaxLFQ. |
+| 7. MoTrPAC tables | lfquant | Names the columns by `sample_id`, adds gene symbols and protein IDs, removes contaminants, converts to log2 and writes the report. |
+
+All raw files are processed together on one machine, because protein inference, match-between-runs and MaxLFQ use every
+run at once.
+
+### FragPipe license
+
+FragPipe is distributed as a single zip file that contains the whole program, including MSFragger and IonQuant (for
+example `FragPipe-25.0-linux.zip`, 1.4 GB). The University of Michigan owns these tools and gives them free to academic
+users, but each person must download them and accept the license themselves. For this reason the zip is not in this
+repository or in the pipeline's Docker images. The pipeline takes it as an input file, like the FASTA, and unpacks it
+on the machine that runs FragPipe.
+
+To get it ready:
+
+1. Go to [fragpipe.info](https://fragpipe.info/fragpipe/), fill in the form, accept the licenses (University of
+   Michigan, and the Thermo and Bruker raw-file readers), verify your email address and download the Linux zip
+   (FragPipe 25.0 or later).
+2. Upload the zip, unchanged, to a private bucket in your Google Cloud project. Only you and the service account that
+   runs the pipeline should be able to read it.
+3. Give its `gs://` path with `--fragpipe-package` when you make the config.
+
+Do not share your zip or put it in a Docker image or a shared bucket. The license does not cover commercial use or work
+done for companies, including fee-for-service analyses, and it ends when you leave the institution where you accepted
+it. Publications must cite the FragPipe papers; FragPipe lists them at the end of its log (`log_*.txt` in
+`fragpipe_output.tar.gz`).
+
+### Inputs
+
+The config script reads one batch folder in GCS:
+
+```
+gs://<bucket>/<PHASE>/<TISSUE>/PROT_<ASSAY>/<BATCH>/
+    RAW/<run>.raw ...
+    MOTRPAC_<PHASE>_<TISSUE>_<ASSAY>_<SITE>_<DATE>_metadata_sample.txt
+```
+
+`metadata_sample.txt` has one row per raw file, with at least the columns `raw_file` (`RAW/<run>.raw`), `sample_id`
+and `sample_type`. If it has an `injection_order` column, the result tables list the samples in run order. The script
+checks that the metadata file and `RAW/` list the same runs, and keeps the sample types given with `--sample-types`
+(default: `Sample` and, if the batch has them, `QC-PlateControl`).
+
+You also need:
+- the protein FASTA, including contaminants (the pipeline adds the decoys);
+- its database bundle (`<name>.manifest.json` and `<name>.annotation.tsv`), built with `python -m plexquant.bundle`
+  (see the [plexquant README](scripts/plexquant/README.md#database-bundles)). It gives the gene symbols and canonical
+  protein IDs and marks the contaminants. The run stops if the bundle was made for another FASTA;
+- an overrides file for your instrument (see below), uploaded to GCS.
+
+### Settings
+
+The pipeline runs FragPipe's built-in `LFQ-MBR` workflow. An overrides file, with one FragPipe setting per line
+(`key=value`), replaces selected settings:
+- `parameters/fragpipe/lfq-mbr_orbitrap-ms2.overrides` for MS2 spectra read in the Orbitrap;
+- `parameters/fragpipe/lfq-mbr_iontrap-ms2.overrides` for MS2 spectra read in the ion trap (fragment tolerance 0.5 Da).
+
+Both turn off IonQuant's intensity normalization, so differences in total signal between samples stay in the data.
+
+### Running it
+
+```bash
+python3 scripts/create_config_fragpipe.py \
+  --raw-folder gs://your-bucket/PHASE/TISSUE/PROT_PR/BATCH01_20250101 \
+  --fasta gs://your-bucket/sequences_db/proteome_contaminants.fasta \
+  --bundle-manifest gs://your-bucket/sequences_db/proteome.manifest.json \
+  --bundle-table gs://your-bucket/sequences_db/proteome.annotation.tsv \
+  --fragpipe-package gs://your-private-bucket/FragPipe-25.0-linux.zip \
+  --workflow-overrides gs://your-bucket/parameters/fragpipe/lfq-mbr_orbitrap-ms2.overrides \
+  --docker-repository us-docker.pkg.dev/your-project/your-repo \
+  --results-prefix BATCH01 \
+  -o config/batch01_fragpipe.json
+
+caper submit wdl/proteomics_fragpipe.wdl -i config/batch01_fragpipe.json
+```
+
+`--docker-repository` is the registry that holds the pipeline's two images, `fragpipe-base` and `lfquant`, built from
+`dockerfiles/Dockerfile.fragpipe` and `dockerfiles/Dockerfile.lfquant`.
+
+The script sizes the FragPipe machine from the batch: 16 CPUs and 64 GB of memory for up to 40 raw files (32 CPUs up
+to 200, 64 above), and a disk of three times the raw data plus 50 GB. A batch of 30 raw files (39 GB) took about 1.5
+hours on 16 CPUs; 64 CPUs cut that by a quarter, at about three times the cost.
+
+### Outputs
+
+The three intensity tables are tab-separated, with one column per `sample_id`, in injection order if the metadata has
+it. Values are log2 and are not normalized between samples. `NA` means not quantified; no values are imputed.
+
+**`<prefix>-protein-maxlfq.txt`**: MaxLFQ intensity, one row per protein group. Use it to compare the same protein between
+samples. For each pair of samples, IonQuant takes the ratio of the peptides found in both, and then finds the protein
+values that best fit all the ratios. A peptide that is missing in some samples affects these values less than it
+affects a sum.
+
+**`<prefix>-protein-intensity.txt`**: summed intensity, one row per protein group. It is the total signal of the group's
+peptides in each sample. Use it for the total signal of a sample or the approximate share of each protein in it. It is
+less suited to comparing samples, because the sum drops when a peptide is not detected. It can have a few more
+proteins than the MaxLFQ table, mostly proteins with a single peptide.
+
+Both protein tables start with these columns:
+
+| Column | Content |
+|--------|---------|
+| `protein_id` | Canonical protein ID, from the database bundle |
+| `gene_symbol`, `entrez_id`, `organism_name` | Annotation from the bundle |
+| `fasta_id` | ID of the group's lead protein, as written in the FASTA |
+| `indistinguishable_protein_ids` | Other proteins of the group, supported by the same peptides |
+| `protein_probability` | ProteinProphet's probability that the protein is present |
+| `total_peptides` | Number of peptides that support the group, over all samples |
+
+**`<prefix>-peptide-intensity.txt`**: intensity of each peptide sequence, one row per peptide. Use it to see which peptides
+support a protein, or to calculate protein values in another way. `unique_to_protein` is `TRUE` if the peptide is in
+only one FASTA entry (isoforms count as separate entries); `other_protein_ids` lists the other proteins that contain it.
+
+**`<prefix>-samples.txt`**: one row per sample, with the columns of `metadata_sample.txt`, the numbers of proteins and
+peptides quantified, the percentage of peptides found by match-between-runs, and the median and total protein
+intensity. Use it to find samples that failed or differ from the rest.
+
+**`PIPELINE-REPORT-<prefix>.md`**: a short summary to read first. It has the software versions, the numbers of proteins and
+peptides, the missing values, the correlation between samples, the variation of the plate controls and one line per
+sample.
+
+**`<prefix>-run_manifest.json`**: the record needed to check or repeat the run. It has the software versions, the main
+FragPipe settings, the summary numbers and the checksums of `lfquant`'s input and output files.
+
+**`fragpipe_output.tar.gz`**: FragPipe's own results, logs and settings, without the large intermediate search files. Use
+it for what the tables above leave out, such as modified peptides or contaminants.
+
+Contaminants are removed from the protein and peptide tables. A human protein that is also in the FASTA's contaminant
+list is removed as a contaminant; albumin and many keratins usually are.
 
 ## Troubleshooting
 
