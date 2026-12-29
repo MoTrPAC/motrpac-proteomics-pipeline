@@ -109,8 +109,8 @@ task fragpipe {
         Int preemptible
     }
 
-    # FragPipe gets the machine's memory minus 4 GB for the operating system and native tools
-    Int fragpipe_ram = if ramGB > 8 then ramGB - 4 else ramGB
+    # FragPipe's Java programs get three quarters of the memory; the rest is for the system and native tools
+    Int fragpipe_ram = ramGB * 3 / 4
 
     command <<<
         set -euo pipefail
