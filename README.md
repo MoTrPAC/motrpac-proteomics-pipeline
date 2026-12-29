@@ -665,24 +665,24 @@ tasks: `fragpipe` runs the FragPipe programs (steps 1 to 6), and `lfquant` write
 All raw files are processed together on one machine, because protein inference, match-between-runs and MaxLFQ use every
 run at once.
 
-### FragPipe licence
+### FragPipe license
 
 FragPipe is distributed as a single zip file that contains the whole program, including MSFragger and IonQuant (for
 example `FragPipe-25.0-linux.zip`, 1.4 GB). The University of Michigan owns these tools and gives them free to academic
-users, but each person must download them and accept the licence themselves. For this reason the zip is not in this
+users, but each person must download them and accept the license themselves. For this reason the zip is not in this
 repository or in the pipeline's Docker images. The pipeline takes it as an input file, like the FASTA, and unpacks it
 on the machine that runs FragPipe.
 
 To get it ready:
 
-1. Go to [fragpipe.info](https://fragpipe.info/fragpipe/), fill in the form, accept the licences (University of
+1. Go to [fragpipe.info](https://fragpipe.info/fragpipe/), fill in the form, accept the licenses (University of
    Michigan, and the Thermo and Bruker raw-file readers), verify your email address and download the Linux zip
    (FragPipe 25.0 or later).
 2. Upload the zip, unchanged, to a private bucket in your Google Cloud project. Only you and the service account that
    runs the pipeline should be able to read it.
 3. Give its `gs://` path with `--fragpipe-package` when you make the config.
 
-Do not share your zip or put it in a Docker image or a shared bucket. The licence does not cover commercial use or work
+Do not share your zip or put it in a Docker image or a shared bucket. The license does not cover commercial use or work
 done for companies, including fee-for-service analyses, and it ends when you leave the institution where you accepted
 it. Publications must cite the FragPipe papers; FragPipe lists them at the end of its log (`log_*.txt` in
 `fragpipe_output.tar.gz`).
@@ -716,7 +716,7 @@ The pipeline runs FragPipe's built-in `LFQ-MBR` workflow. An overrides file, wit
 - `parameters/fragpipe/lfq-mbr_orbitrap-ms2.overrides` for MS2 spectra read in the Orbitrap;
 - `parameters/fragpipe/lfq-mbr_iontrap-ms2.overrides` for MS2 spectra read in the ion trap (fragment tolerance 0.5 Da).
 
-Both turn off IonQuant's intensity normalisation, so differences in total signal between samples stay in the data.
+Both turn off IonQuant's intensity normalization, so differences in total signal between samples stay in the data.
 
 ### Running it
 
@@ -745,7 +745,7 @@ hours on 16 CPUs; 64 CPUs cut that by a quarter, at about three times the cost.
 ### Outputs
 
 The three intensity tables are tab-separated, with one column per `sample_id`, in injection order if the metadata has
-it. Values are log2 and are not normalised between samples. `NA` means not quantified; no values are imputed.
+it. Values are log2 and are not normalized between samples. `NA` means not quantified; no values are imputed.
 
 **`<prefix>-protein-maxlfq.txt`**: MaxLFQ intensity, one row per protein group. Use it to compare the same protein between
 samples. For each pair of samples, IonQuant takes the ratio of the peptides found in both, and then finds the protein

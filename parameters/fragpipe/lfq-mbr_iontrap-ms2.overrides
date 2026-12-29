@@ -11,6 +11,6 @@ msfragger.deisotope=0
 # Mass calibration only. FragPipe's value (2) also tunes the fragment tolerance, which is fixed here.
 msfragger.calibrate_mass=1
 
-# Do not normalise the intensities. FragPipe's value (1) rescales the runs to the same overall intensity, which hides
-# real differences in total signal between samples. Normalisation is left to the analysis.
+# Do not normalize the intensities. FragPipe's value (1) rescales the runs to the same overall intensity, which hides
+# real differences in total signal between samples. Normalization is left to the analysis.
 ionquant.normalization=0

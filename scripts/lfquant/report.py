@@ -137,7 +137,7 @@ def write_outputs(out: Path, prefix: str, inputs: dict, versions: dict, settings
     lines += [
         "",
         "Intensities are as IonQuant measured them (ionquant.normalization = "
-        f"{settings.get('ionquant.normalization') or 'unknown'}; 0 means not normalised between runs). "
+        f"{settings.get('ionquant.normalization') or 'unknown'}; 0 means not normalized between runs). "
         "MaxLFQ intensities are in a separate table. No values are imputed.",
         "",
         "## Samples",
